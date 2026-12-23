@@ -4,6 +4,7 @@
     <application
         android:allowBackup="true"
         android:label="Korg MIDI Player"
+        android:largeHeap="true"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
