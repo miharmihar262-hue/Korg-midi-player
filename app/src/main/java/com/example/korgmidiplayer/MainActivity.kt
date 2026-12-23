@@ -3,9 +3,12 @@ package com.example.korgmidiplayer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -16,27 +19,42 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerSf2: Spinner
     private lateinit var btnAddSf2: Button
     private lateinit var btnSaveSf2: Button
+    private var tvActiveSf2: TextView? = null
 
     private val sf2Entries = mutableListOf<Sf2Entry>()
     private lateinit var spinnerAdapter: ArrayAdapter<String>
 
-    private val pickSf2Launcher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri ?: return@registerForActivityResult
-        importAndActivateSf2(uri)
+    private val pickMultipleSf2Launcher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        importMultipleSf2(uris)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Sesuaikan dengan layout XML milikmu jika sudah ada
+        // Aktifkan jika memakai layout XML, misalnya:
         // setContentView(R.layout.activity_main)
 
-        // Jika ID di XML berbeda, ganti sesuai nama view kamu
-        spinnerSf2 = findViewById(resources.getIdentifier("spinnerSf2", "id", packageName))
-        btnAddSf2 = findViewById(resources.getIdentifier("btnAddSf2", "id", packageName))
-        btnSaveSf2 = findViewById(resources.getIdentifier("btnSaveSf2", "id", packageName))
+        val spinnerId = resources.getIdentifier("spinnerSf2", "id", packageName)
+        val addId = resources.getIdentifier("btnAddSf2", "id", packageName)
+        val saveId = resources.getIdentifier("btnSaveSf2", "id", packageName)
+        val activeTvId = resources.getIdentifier("tvActiveSf2", "id", packageName)
+
+        if (spinnerId == 0 || addId == 0 || saveId == 0) {
+            Toast.makeText(
+                this,
+                "ID spinnerSf2 / btnAddSf2 / btnSaveSf2 belum ditemukan di layout",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+
+        spinnerSf2 = findViewById(spinnerId)
+        btnAddSf2 = findViewById(addId)
+        btnSaveSf2 = findViewById(saveId)
+        if (activeTvId != 0) tvActiveSf2 = findViewById(activeTvId)
 
         spinnerAdapter = ArrayAdapter(
             this,
@@ -48,31 +66,66 @@ class MainActivity : AppCompatActivity() {
         spinnerSf2.adapter = spinnerAdapter
 
         btnAddSf2.setOnClickListener {
-            pickSf2Launcher.launch(arrayOf("*/*"))
+            pickMultipleSf2Launcher.launch(arrayOf("*/*"))
+        }
+
+        spinnerSf2.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: AdapterView<*>?,
+                view: View?,
+                position: Int,
+                id: Long
+            ) {
+                val entry = sf2Entries.getOrNull(position) ?: return
+                tvActiveSf2?.text = "Dipilih: ${entry.label} (tekan Save)"
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
         btnSaveSf2.setOnClickListener {
             val selected = sf2Entries.getOrNull(spinnerSf2.selectedItemPosition) ?: return@setOnClickListener
-            Sf2Manager.saveActiveSf2(this, selected.path ?: "")
-            applySoundFont(selected.path)
-            Toast.makeText(this, "SF2 tersimpan: ${selected.label}", Toast.LENGTH_SHORT).show()
+            if (selected.path == null) {
+                Sf2Manager.clearActiveSf2(this)
+                applySoundFont(null)
+                updateActiveLabel("Default (Assets)")
+                Toast.makeText(this, "Disimpan: Default (Assets)", Toast.LENGTH_SHORT).show()
+            } else {
+                Sf2Manager.saveActiveSf2(this, selected.path)
+                applySoundFont(selected.path)
+                updateActiveLabel(selected.label)
+                Toast.makeText(this, "SF2 tersimpan: ${selected.label}", Toast.LENGTH_SHORT).show()
+            }
         }
 
         restoreSavedSoundFont()
     }
 
-    private fun importAndActivateSf2(uri: Uri) {
-        try {
-            val displayName = queryDisplayName(uri)
-            val importedFile = Sf2Manager.importSf2(this, uri, displayName)
-            Sf2Manager.saveActiveSf2(this, importedFile.absolutePath)
+    private fun importMultipleSf2(uris: List<Uri>) {
+        var lastImported: File? = null
+        var successCount = 0
 
-            rebuildSpinner(selectedPath = importedFile.absolutePath)
-            applySoundFont(importedFile.absolutePath)
+        for (uri in uris) {
+            try {
+                val displayName = queryDisplayName(uri)
+                val file = Sf2Manager.importSf2(this, uri, displayName)
+                lastImported = file
+                successCount++
+            } catch (e: Exception) {
+                Toast.makeText(this, "Gagal impor 1 SF2: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
 
-            Toast.makeText(this, "SF2 ditambahkan: ${importedFile.name}", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal import SF2: ${e.message}", Toast.LENGTH_LONG).show()
+        if (lastImported != null) {
+            Sf2Manager.saveActiveSf2(this, lastImported.absolutePath)
+            rebuildSpinner(selectedPath = lastImported.absolutePath)
+            applySoundFont(lastImported.absolutePath)
+            updateActiveLabel(lastImported.name)
+            Toast.makeText(
+                this,
+                "$successCount SF2 ditambahkan & aktif: ${lastImported.name}",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
@@ -81,9 +134,11 @@ class MainActivity : AppCompatActivity() {
         if (savedFile != null) {
             rebuildSpinner(selectedPath = savedFile.absolutePath)
             applySoundFont(savedFile.absolutePath)
+            updateActiveLabel(savedFile.name)
         } else {
             rebuildSpinner(selectedPath = null)
             applySoundFont(null)
+            updateActiveLabel("Default (Assets)")
         }
     }
 
@@ -107,14 +162,16 @@ class MainActivity : AppCompatActivity() {
         spinnerSf2.setSelection(idx, false)
     }
 
+    private fun updateActiveLabel(name: String) {
+        tvActiveSf2?.text = "Aktif: $name"
+    }
+
     private fun applySoundFont(path: String?) {
         if (path.isNullOrBlank()) {
-            // Muat SF2 bawaan dari assets jika belum ada pilihan custom
             return
         }
         if (File(path).exists()) {
-            // Sambungkan ke fungsi JNI di midi_engine.cpp milikmu[span_4](start_span)[span_4](end_span)
-            // nativeSetSoundFont(path)
+            // Hubungkan ke fungsi JNI di midi_engine.cpp / folder audio milikmu
         }
     }
 
