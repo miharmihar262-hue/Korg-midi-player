@@ -94,16 +94,22 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun loadSoundFont(uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(statusMessage = "Memuat SoundFont...") }
+            _uiState.update { it.copy(statusMessage = "Menyalin & memuat SoundFont...") }
             val (name, destFile) = copyUriToInternal(uri, "active_soundfont")
+            if (destFile == null) {
+                _uiState.update { it.copy(statusMessage = "Gagal menyalin SF2 (cek sisa memori HP).") }
+                return@launch
+            }
+            val sizeMb = destFile.length() / (1024 * 1024)
+            _uiState.update { it.copy(statusMessage = "Memuat $name ($sizeMb MB)...") }
             val ok = withContext(Dispatchers.IO) {
-                destFile != null && MidiNativeEngine.nativeLoadSoundFont(destFile.absolutePath)
+                MidiNativeEngine.nativeLoadSoundFont(destFile.absolutePath)
             }
             if (ok) activeSf2File = destFile
             _uiState.update {
                 it.copy(
                     sf2Name = if (ok) name else it.sf2Name,
-                    statusMessage = if (ok) "SoundFont dimuat: $name" else "Gagal memuat SoundFont"
+                    statusMessage = if (ok) "SoundFont siap: $name ($sizeMb MB)" else "Gagal memuat $name ($sizeMb MB)"
                 )
             }
         }
@@ -254,6 +260,10 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
                 if (idx >= 0 && cursor.moveToFirst()) {
                     displayName = cursor.getString(idx)
                 }
+            }
+            // Hapus file cache lama dengan awalan sama supaya penyimpanan internal tidak menumpuk
+            ctx.filesDir.listFiles()?.forEach { f ->
+                if (f.name.startsWith(prefix)) f.delete()
             }
             val ext = displayName.substringAfterLast('.', "bin")
             val destFile = File(ctx.filesDir, "$prefix.$ext")
