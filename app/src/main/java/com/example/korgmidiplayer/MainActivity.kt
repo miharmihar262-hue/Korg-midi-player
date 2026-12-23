@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Aktifkan jika memakai layout XML, misalnya:
+        // Aktifkan jika layout XML milikmu sudah ada:
         // setContentView(R.layout.activity_main)
 
         val spinnerId = resources.getIdentifier("spinnerSf2", "id", packageName)
@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
         btnSaveSf2.setOnClickListener {
             val selected = sf2Entries.getOrNull(spinnerSf2.selectedItemPosition) ?: return@setOnClickListener
             if (selected.path == null) {
-                Sf2Manager.clearActiveSf2(this)
+                Sf2Manager.saveActiveSf2(this, "")
                 applySoundFont(null)
                 updateActiveLabel("Default (Assets)")
                 Toast.makeText(this, "Disimpan: Default (Assets)", Toast.LENGTH_SHORT).show()
