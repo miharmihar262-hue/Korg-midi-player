@@ -186,6 +186,9 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeInit(JNIEnv*, jobje
     fluid_settings_setnum(gEngine->settings, "synth.sample-rate", 48000.0);
     fluid_settings_setnum(gEngine->settings, "synth.gain", 0.65);
     fluid_settings_setint(gEngine->settings, "synth.polyphony", 128);
+    // Wajib untuk SF2 ukuran besar (>200MB - 1GB+): muat sampel hanya saat instrumen dipakai
+    fluid_settings_setint(gEngine->settings, "synth.dynamic-sample-loading", 1);
+    fluid_settings_setint(gEngine->settings, "synth.lock-memory", 0);
 
     gEngine->synth = new_fluid_synth(gEngine->settings);
     if (!gEngine->synth) {
@@ -394,6 +397,7 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeExportToMp3(
     fluid_settings_t* expSettings = new_fluid_settings();
     fluid_settings_setstr(expSettings, "player.timing-source", "sample");
     fluid_settings_setint(expSettings, "synth.lock-memory", 0);
+    fluid_settings_setint(expSettings, "synth.dynamic-sample-loading", 1);
     fluid_settings_setnum(expSettings, "synth.sample-rate", 44100.0);
     fluid_settings_setnum(expSettings, "synth.gain", 0.65);
     fluid_settings_setint(expSettings, "synth.polyphony", 128);
