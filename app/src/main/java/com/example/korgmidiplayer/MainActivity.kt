@@ -10,11 +10,11 @@ import android.widget.Button
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var spinnerSf2: Spinner
     private lateinit var btnAddSf2: Button
@@ -34,9 +34,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Aktifkan jika layout XML milikmu sudah ada:
-        // setContentView(R.layout.activity_main)
-
         val spinnerId = resources.getIdentifier("spinnerSf2", "id", packageName)
         val addId = resources.getIdentifier("btnAddSf2", "id", packageName)
         val saveId = resources.getIdentifier("btnSaveSf2", "id", packageName)
@@ -55,6 +52,16 @@ class MainActivity : AppCompatActivity() {
         btnAddSf2 = findViewById(addId)
         btnSaveSf2 = findViewById(saveId)
         if (activeTvId != 0) tvActiveSf2 = findViewById(activeTvId)
+
+        btnAddSf2.setCompoundDrawablesWithIntrinsicBounds(
+            android.R.drawable.ic_input_add, 0, 0, 0
+        )
+        btnAddSf2.compoundDrawablePadding = 12
+
+        btnSaveSf2.setCompoundDrawablesWithIntrinsicBounds(
+            android.R.drawable.ic_menu_save, 0, 0, 0
+        )
+        btnSaveSf2.compoundDrawablePadding = 12
 
         spinnerAdapter = ArrayAdapter(
             this,
