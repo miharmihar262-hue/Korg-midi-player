@@ -320,9 +320,20 @@ class PianoRollActivity : Activity() {
         return p1 to p2
     }
 
+    private fun buildMidiKey(uri: android.net.Uri): String {
+        val size = try {
+            contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
+        } catch (_: Exception) {
+            -1L
+        }
+        return "${uri}|$size"
+    }
+
     private fun ensureNativeEngineReady(midiUri: android.net.Uri): Boolean {
         return try {
-            val midiPath = copyUriToCacheFile(midiUri, "current_track.mid") ?: return false
+            val midiKey = buildMidiKey(midiUri)
+            val cacheName = "track_${Integer.toHexString(midiKey.hashCode())}.mid"
+            val midiPath = copyUriToCacheFile(midiUri, cacheName) ?: return false
             if (!nativeEngineReady) {
                 nativeEngineReady = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeInit()
             }
@@ -337,9 +348,14 @@ class PianoRollActivity : Activity() {
                 loadedSf2Key = sf2Key
             }
 
-            if (midiPath != loadedMidiPath) {
+            if (midiKey != loadedMidiKey || midiPath != loadedMidiPath) {
+                try {
+                    com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeStop()
+                } catch (_: Throwable) {
+                }
                 val ok = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeLoadMidi(midiPath)
                 if (!ok) return false
+                loadedMidiKey = midiKey
                 loadedMidiPath = midiPath
             }
             true
