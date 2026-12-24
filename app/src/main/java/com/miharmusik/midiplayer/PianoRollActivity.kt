@@ -34,6 +34,7 @@ class PianoRollActivity : Activity() {
     private var volume = 85
     private var transpose = 2
     private var titleView: TextView? = null
+    private var statusBadgeTv: TextView? = null
     private val REQ_PICK_MIDI = 1001
 
     override fun onCreate(savedInstanceState: Bundle?) {
