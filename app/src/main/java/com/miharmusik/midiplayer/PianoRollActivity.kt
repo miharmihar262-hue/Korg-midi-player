@@ -497,10 +497,16 @@ class PianoRollActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (openingMixer) {
-            releaseMediaPlayerOnly()
-        } else {
-            releaseMidiPlayer()
+        val wasOpeningMixer = openingMixer
+        openingMixer = false
+        runCatching {
+            if (wasOpeningMixer) {
+                releaseMediaPlayerOnly()
+            } else {
+                releaseMidiPlayer()
+            }
+        }.onFailure {
+            android.util.Log.e("PianoRollActivity", "onDestroy release error", it)
         }
         super.onDestroy()
     }
