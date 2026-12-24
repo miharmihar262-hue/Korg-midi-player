@@ -636,18 +636,38 @@ class PianoRollActivity : Activity() {
             customBpm: Double = 0.0,
             bitrateKbps: Int = 192
         ): Boolean {
-            return try {
-                com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeExportToMp3(
-                    sf2Path = sf2Path,
-                    midiPath = midiPath,
-                    outMp3Path = outMp3Path,
-                    customBpm = customBpm,
-                    bitrateKbps = bitrateKbps
+            val sf2File = java.io.File(sf2Path)
+        val midiFile = java.io.File(midiPath)
+        val outFile = java.io.File(outMp3Path)
+        if (!sf2File.exists() || !midiFile.exists()) {
+            android.util.Log.e(
+                "PianoRollExport",
+                "Missing input file sf2=${sf2File.exists()} ($sf2Path) midi=${midiFile.exists()} ($midiPath)"
+            )
+            return false
+        }
+        outFile.parentFile?.mkdirs()
+        return try {
+            val ok = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeExportToMp3(
+                sf2Path = sf2Path,
+                midiPath = midiPath,
+                outMp3Path = outMp3Path,
+                customBpm = customBpm,
+                bitrateKbps = bitrateKbps
+            )
+            if (!ok || !outFile.exists() || outFile.length() <= 0L) {
+                android.util.Log.e(
+                    "PianoRollExport",
+                    "nativeExportToMp3 returned ok=$ok, exists=${outFile.exists()}, size=${if (outFile.exists()) outFile.length() else -1L}, out=$outMp3Path"
                 )
-            } catch (e: Throwable) {
-                android.util.Log.e("PianoRollExport", "nativeExportToMp3 error", e)
                 false
+            } else {
+                true
             }
+        } catch (e: Throwable) {
+            android.util.Log.e("PianoRollExport", "nativeExportToMp3 error", e)
+            false
+        }
         }
 }
 
