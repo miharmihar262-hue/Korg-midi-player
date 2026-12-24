@@ -1,4 +1,4 @@
-name: Build Korg MIDI Player APK
+name: Build Mihar MIDI Player APK
 
 on:
   workflow_dispatch:
@@ -43,5 +43,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: KorgMidiPlayer-APK
+          name: MiharMidiPlayer-APK
           path: app/build/outputs/apk/debug/app-debug.apk
