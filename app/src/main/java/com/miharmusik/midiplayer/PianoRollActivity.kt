@@ -1,6 +1,8 @@
 package com.miharmusik.midiplayer
 
 import android.app.Activity
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -26,6 +28,8 @@ class PianoRollActivity : Activity() {
     private var isPlaying = false
     private val handler = Handler(Looper.getMainLooper())
     private var rollViewRef: WaterfallKeyboardView? = null
+    private var mediaPlayer: MediaPlayer? = null
+    private var selectedMidiUri: Uri? = null
     private var bpm = 142
     private var volume = 85
     private var transpose = 2
@@ -170,7 +174,13 @@ class PianoRollActivity : Activity() {
             setOnClickListener {
                 isPlaying = !isPlaying
                 text = if (isPlaying) "❚❚" else "▶ / ❚❚"
-                if (isPlaying) startAnimationLoop() else stopAnimationLoop()
+                if (isPlaying) {
+                    startMidiPlayback()
+                    startAnimationLoop()
+                } else {
+                    pauseMidiPlayback()
+                    stopAnimationLoop()
+                }
             }
         }
         transportRow.addView(Button(this).apply { text = "■"; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#172A40")) }, lpWeight())
@@ -250,10 +260,76 @@ class PianoRollActivity : Activity() {
         handler.removeCallbacks(animTick)
     }
 
+
+    private fun prepareMidiPlayer(uri: Uri) {
+        releaseMidiPlayer()
+        try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(applicationContext, uri)
+                setVolume(volume / 100f, volume / 100f)
+                prepare()
+                setOnCompletionListener {
+                    isPlaying = false
+                    stopAnimationLoop()
+                }
+            }
+            mediaPlayer = mp
+        } catch (e: Exception) {
+            mediaPlayer = null
+            Toast.makeText(this, "Gagal memuat audio MIDI: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startMidiPlayback() {
+        val uri = selectedMidiUri
+        if (mediaPlayer == null && uri != null) {
+            prepareMidiPlayer(uri)
+        }
+        val mp = mediaPlayer
+        if (mp == null) {
+            Toast.makeText(this, "Pilih file .mid dulu lewat tombol MIDI", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            mp.setVolume(volume / 100f, volume / 100f)
+            if (!mp.isPlaying) mp.start()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal memutar MIDI: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun pauseMidiPlayback() {
+        try {
+            mediaPlayer?.let { if (it.isPlaying) it.pause() }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseMidiPlayer() {
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {}
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {}
+        mediaPlayer = null
+    }
+
+    override fun onDestroy() {
+        releaseMidiPlayer()
+        super.onDestroy()
+    }
+
     override fun onPause() {
         super.onPause()
         isPlaying = false
         stopAnimationLoop()
+        pauseMidiPlayback()
     }
 
     private class WaterfallKeyboardView(context: Context) : View(context) {
@@ -356,7 +432,9 @@ class PianoRollActivity : Activity() {
                 )
             } catch (_: Exception) {}
             val name = queryDisplayName(uri) ?: (uri.lastPathSegment ?: "MIDI")
+            selectedMidiUri = uri
             titleView?.text = name
+            prepareMidiPlayer(uri)
             Toast.makeText(this, "MIDI dipilih: $name", Toast.LENGTH_SHORT).show()
         }
     }
