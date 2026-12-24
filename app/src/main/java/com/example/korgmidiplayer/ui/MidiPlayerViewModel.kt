@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.miharmusik.midiplayer.Sf2Manager
 import com.miharmusik.midiplayer.audio.MidiNativeEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,7 +64,51 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
     init {
         MidiNativeEngine.nativeInit()
         MidiNativeEngine.nativeSetVelocityCurve(MiharVelocityCurve.MIHAR_MEDIUM.id)
+        restoreLockedSoundFonts()
         startPolling()
+    }
+
+    private fun restoreLockedSoundFonts() {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val lockedFiles = withContext(Dispatchers.IO) {
+                Sf2Manager.getCustomSf2List(ctx)
+            }
+            val activeFile = withContext(Dispatchers.IO) {
+                Sf2Manager.getActiveSf2(ctx)
+            }
+            val orderedFiles = when {
+                lockedFiles.isNotEmpty() -> lockedFiles
+                activeFile != null -> listOf(activeFile)
+                else -> emptyList()
+            }
+            if (orderedFiles.isEmpty()) return@launch
+
+            loadedSf2Files.clear()
+            val loadedKeys = mutableListOf<String>()
+
+            withContext(Dispatchers.IO) {
+                for (file in orderedFiles) {
+                    if (MidiNativeEngine.nativeLoadSoundFont(file.absolutePath)) {
+                        val key = "locked/${file.name}"
+                        loadedSf2Files[key] = file
+                        loadedKeys.add(key)
+                        activeSf2File = file
+                    }
+                }
+            }
+
+            if (loadedKeys.isNotEmpty()) {
+                val lastName = loadedKeys.last().substringAfterLast("/")
+                _uiState.update {
+                    it.copy(
+                        sf2Name = if (loadedKeys.size > 1) "$lastName (+${loadedKeys.size - 1})" else lastName,
+                        loadedSoundFonts = loadedKeys,
+                        statusMessage = "SF2 terkunci dimuat ulang: $lastName"
+                    )
+                }
+            }
+        }
     }
 
     private fun startPolling() {
@@ -98,8 +143,12 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun loadSoundFont(uri: Uri) {
         viewModelScope.launch {
+            val ctx = getApplication<Application>()
             loadedSf2Files.values.forEach { it.delete() }
             loadedSf2Files.clear()
+            withContext(Dispatchers.IO) {
+                Sf2Manager.clearAllCustomSf2(ctx)
+            }
             _uiState.update { it.copy(loadedSoundFonts = emptyList()) }
             loadSingleSoundFontInternal(uri, replaceExisting = true)
         }
@@ -115,8 +164,14 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun removeSoundFont(item: String) {
         viewModelScope.launch {
+            val ctx = getApplication<Application>()
             val removed = loadedSf2Files.remove(item)
-            removed?.delete()
+            if (removed != null) {
+                withContext(Dispatchers.IO) {
+                    Sf2Manager.removeCustomSf2(ctx, removed.absolutePath)
+                }
+                removed.delete()
+            }
 
             val remainingKeys = loadedSf2Files.keys.toList()
             val remainingFiles = loadedSf2Files.values.toList()
@@ -167,6 +222,12 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
                 it.copy(statusMessage = "Gagal memuat $name ($sizeMb MB)")
             }
             return
+        }
+
+        val ctx = getApplication<Application>()
+        withContext(Dispatchers.IO) {
+            Sf2Manager.addCustomSf2(ctx, destFile.absolutePath)
+            Sf2Manager.saveActiveSf2(ctx, destFile.absolutePath)
         }
 
         val chipKey = "$uniqueId/$name"
