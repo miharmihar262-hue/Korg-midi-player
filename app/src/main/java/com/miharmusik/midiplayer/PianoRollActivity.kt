@@ -115,21 +115,21 @@ class PianoRollActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, dp(6))
         }
-        fun toolBtn(label: String, onClick: () -> Unit) = Button(this).apply {
+        fun toolBtn(label: String, onClick: (Button) -> Unit) = Button(this).apply {
             text = label
             textSize = 10f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#13263B"))
-            setOnClickListener { onClick() }
+            setOnClickListener { onClick(this) }
         }
         toolRow.addView(toolBtn("+ SF2") {
             startActivity(Intent(this, SoundfontSettingsActivity::class.java))
         }, lpWeight())
         toolRow.addView(toolBtn("MIDI") {}, lpWeight())
         toolRow.addView(toolBtn("A-B") {}, lpWeight())
-        val transBtn = toolBtn("T: +$transpose") {
+        val transBtn = toolBtn("T: +$transpose") { btn ->
             transpose = if (transpose >= 12) -12 else transpose + 1
-            (it as Button).text = "T: ${if (transpose >= 0) "+$transpose" else "$transpose"}"
+            btn.text = "T: ${if (transpose >= 0) "+$transpose" else "$transpose"}"
         }
         toolRow.addView(transBtn, lpWeight())
         toolRow.addView(toolBtn("MIXER") {
