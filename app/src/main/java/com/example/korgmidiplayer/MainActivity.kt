@@ -257,7 +257,7 @@ class MainActivity : ComponentActivity() {
         }
         btnStopMidi = Button(this).apply {
             text = "Stop"
-            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_stop, 0, 0, 0)
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_media_pause, 0, 0, 0)
             compoundDrawablePadding = (8 * density).toInt()
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 .apply { leftMargin = gap / 2 }
@@ -383,8 +383,6 @@ class MainActivity : ComponentActivity() {
         val sampleRate = 48000
         val bitrateKbps = 320
 
-        // 1. Render MIDI + SF2 aktif + track terpilih ke buffer/PCM sementara di engine/JNI
-        // 2. Encode PCM ke MP3 (320 kbps CBR, 48 kHz stereo) via LAME / encoder native
         tvConvertStatus.text =
             "Target MP3: ${outMp3.name} | $bitrateKbps kbps | ${sampleRate}Hz | $selectedTrack | SF2: ${activeSf2Path?.let { File(it).name } ?: "Default"}"
         Toast.makeText(
