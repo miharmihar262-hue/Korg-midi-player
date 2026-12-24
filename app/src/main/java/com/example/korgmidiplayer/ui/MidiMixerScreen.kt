@@ -7,7 +7,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -212,7 +211,7 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                 Spacer(Modifier.height(4.dp))
                 Text("Mihar Velocity Curve:", color = Color(0xFFB0BEC5), fontSize = 11.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(KorgVelocityCurve.entries) { curve ->
+                    items(MiharVelocityCurve.entries) { curve ->
                         FilterChip(
                             selected = state.selectedCurve == curve,
                             onClick = { viewModel.setVelocityCurve(curve) },
