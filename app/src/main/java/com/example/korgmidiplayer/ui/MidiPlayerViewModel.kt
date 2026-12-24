@@ -46,6 +46,7 @@ data class PlayerUiState(
     val currentTick: Int = 0,
     val totalTicks: Int = 0,
     val bpm: Int = 120,
+    val transpose: Int = 0,
     val selectedCurve: MiharVelocityCurve = MiharVelocityCurve.MIHAR_MEDIUM,
     val tracks: List<TrackState> = List(16) { TrackState(channel = it) },
     val isExporting: Boolean = false,
@@ -276,6 +277,12 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
         MidiNativeEngine.nativeSetBpm(newBpm.toDouble())
     }
 
+    fun changeTranspose(delta: Int) {
+        val next = (_uiState.value.transpose + delta).coerceIn(-24, 24)
+        MidiNativeEngine.nativeSetTranspose(next)
+        _uiState.update { it.copy(transpose = next) }
+    }
+
     fun setVelocityCurve(curve: MiharVelocityCurve) {
         MidiNativeEngine.nativeSetVelocityCurve(curve.id)
         _uiState.update { it.copy(selectedCurve = curve) }
@@ -286,140 +293,4 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
         updateTrack(ch) { it.copy(volume = vol) }
     }
 
-    fun setPan(ch: Int, pan: Int) {
-        MidiNativeEngine.nativeSetChannelPan(ch, pan)
-        updateTrack(ch) { it.copy(pan = pan) }
-    }
-
-    fun setChorus(ch: Int, chorus: Int) {
-        val clamped = chorus.coerceIn(0, 127)
-        MidiNativeEngine.nativeSetChannelChorus(ch, clamped)
-        updateTrack(ch) { it.copy(chorus = clamped) }
-    }
-
-    fun toggleMute(ch: Int) {
-        val next = !_uiState.value.tracks[ch].isMuted
-        MidiNativeEngine.nativeSetChannelMute(ch, next)
-        updateTrack(ch) { it.copy(isMuted = next) }
-    }
-
-    fun toggleSolo(ch: Int) {
-        val next = !_uiState.value.tracks[ch].isSolo
-        MidiNativeEngine.nativeSetChannelSolo(ch, next)
-        updateTrack(ch) { it.copy(isSolo = next) }
-    }
-
-    fun setVelScale(ch: Int, scale: Int) {
-        MidiNativeEngine.nativeSetChannelVelScale(ch, scale)
-        updateTrack(ch) { it.copy(velocityScale = scale) }
-    }
-
-    fun resetMixer() {
-        MidiNativeEngine.nativeResetMixerLocks()
-        _uiState.update { state ->
-            state.copy(tracks = state.tracks.map {
-                it.copy(
-                    volume = 100,
-                    pan = 64,
-                    chorus = 0,
-                    isMuted = false,
-                    isSolo = false,
-                    velocityScale = 100
-                )
-            })
-        }
-    }
-
-    fun exportToMp3(destinationUri: Uri, bitrateKbps: Int = 320) {
-        val sf2 = activeSf2File
-        val midi = activeMidiFile
-        if (sf2 == null || !sf2.exists() || midi == null || !midi.exists()) {
-            _uiState.update { it.copy(statusMessage = "Muat SoundFont & file MIDI dulu sebelum convert MP3!") }
-            return
-        }
-
-        val ctx = getApplication<Application>()
-        val tempMp3 = File(ctx.filesDir, "temp_export.mp3")
-
-        viewModelScope.launch {
-            MidiNativeEngine.nativePause()
-            _uiState.update { it.copy(isExporting = true, exportProgress = 0, statusMessage = "Merender ke MP3...") }
-
-            val progressJob = launch {
-                while (true) {
-                    _uiState.update { it.copy(exportProgress = MidiNativeEngine.nativeGetExportProgress()) }
-                    delay(150L)
-                }
-            }
-
-            val currentBpm = _uiState.value.bpm.toDouble()
-            val success = withContext(Dispatchers.IO) {
-                val ok = MidiNativeEngine.nativeExportToMp3(
-                    sf2.absolutePath,
-                    midi.absolutePath,
-                    tempMp3.absolutePath,
-                    currentBpm,
-                    bitrateKbps
-                )
-                if (ok && tempMp3.exists()) {
-                    ctx.contentResolver.openOutputStream(destinationUri)?.use { out ->
-                        tempMp3.inputStream().use { input -> input.copyTo(out) }
-                    }
-                    tempMp3.delete()
-                    true
-                } else false
-            }
-
-            progressJob.cancel()
-            _uiState.update {
-                it.copy(
-                    isExporting = false,
-                    exportProgress = if (success) 100 else 0,
-                    statusMessage = if (success) "Sukses export MP3 ($bitrateKbps kbps)!" else "Export MP3 dibatalkan/gagal."
-                )
-            }
-        }
-    }
-
-    fun cancelExport() {
-        MidiNativeEngine.nativeCancelExport()
-    }
-
-    private fun updateTrack(ch: Int, transform: (TrackState) -> TrackState) {
-        _uiState.update { state ->
-            val list = state.tracks.toMutableList()
-            list[ch] = transform(list[ch])
-            state.copy(tracks = list)
-        }
-    }
-
-    private suspend fun copyUriToInternal(
-        uri: Uri,
-        prefix: String,
-        deleteSamePrefix: Boolean = true
-    ): Pair<String, File?> = withContext(Dispatchers.IO) {
-        val ctx = getApplication<Application>()
-        var displayName = "$prefix.bin"
-        ctx.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0 && cursor.moveToFirst()) {
-                displayName = cursor.getString(idx)
-            }
-        }
-        if (deleteSamePrefix) {
-            ctx.filesDir.listFiles()?.forEach { f ->
-                if (f.name.startsWith(prefix)) f.delete()
-            }
-        }
-        val ext = displayName.substringAfterLast('.', "bin")
-        val destFile = File(ctx.filesDir, "$prefix.$ext")
-        try {
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(destFile).use { output -> input.copyTo(output) }
-            }
-            displayName to destFile
-        } catch (e: Exception) {
-            displayName to null
-        }
-    }
-}
+    fun setPan(ch
