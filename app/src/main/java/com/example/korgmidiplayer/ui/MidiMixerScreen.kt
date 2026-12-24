@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,15 +24,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.miharmusik.midiplayer.R
 import kotlin.math.roundToInt
 
 @Composable
 fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
     val state by viewModel.uiState.collectAsState()
+    var showAboutDialog by remember { mutableStateOf(false) }
 
     val sf2Picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.loadSoundFont(it) }
@@ -65,6 +69,26 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
             confirmButton = {
                 TextButton(onClick = { viewModel.cancelExport() }) {
                     Text("Batal", color = Color(0xFFEF5350))
+                }
+            }
+        )
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = { Text(stringResource(R.string.app_name)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Developer: ${stringResource(R.string.app_author)}")
+                    Text("Studio: ${stringResource(R.string.app_studio)}")
+                    Text("Package: com.miharmusik.midiplayer")
+                    Text(stringResource(R.string.app_copyright), fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text("Tutup")
                 }
             }
         )
@@ -128,6 +152,17 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("MP3", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+
+            IconButton(
+                onClick = { showAboutDialog = true },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = "Tentang Aplikasi",
+                    tint = Color(0xFF80CBC4)
+                )
             }
         }
 
@@ -194,6 +229,13 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                         TextButton(onClick = { viewModel.changeBpm(5) }) { Text("+5", color = Color.White) }
                     }
 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { viewModel.changeTranspose(-1) }) { Text("-1", color = Color.White) }
+                        val keyLabel = if (state.transpose > 0) "+${state.transpose}" else "${state.transpose}"
+                        Text("Key $keyLabel", color = Color(0xFF80CBC4), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        TextButton(onClick = { viewModel.changeTranspose(1) }) { Text("+1", color = Color.White) }
+                    }
+
                     TextButton(onClick = { viewModel.resetMixer() }) {
                         Text("Reset Mix", color = Color(0xFFB0BEC5), fontSize = 11.sp)
                     }
@@ -243,12 +285,27 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
             }
         }
 
-        Text(
-            text = state.statusMessage,
-            color = Color(0xFF90A4AE),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(top = 6.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = state.statusMessage,
+                color = Color(0xFF90A4AE),
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = stringResource(R.string.app_studio),
+                color = Color.White.copy(alpha = 0.45f),
+                fontSize = 10.sp
+            )
+        }
     }
 }
 
@@ -298,114 +355,4 @@ fun TrackMixerStrip(
             )
         }
 
-        Text("Prg: ${track.program}", color = Color(0xFF90A4AE), fontSize = 10.sp)
-
-        Spacer(Modifier.height(6.dp))
-        Text("Pan: $panLabel", color = Color(0xFFCFD8DC), fontSize = 10.sp)
-        Slider(
-            value = track.pan.toFloat(),
-            onValueChange = { onPanChange(it.roundToInt()) },
-            valueRange = 0f..127f,
-            modifier = Modifier.height(24.dp)
-        )
-
-        Spacer(Modifier.height(4.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            SmallToggleButton("M", track.isMuted, Color(0xFFE53935), onToggleMute)
-            SmallToggleButton("S", track.isSolo, Color(0xFFFFB300), onToggleSolo)
-        }
-
-        Spacer(Modifier.height(8.dp))
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            VerticalVolumeFader(value = track.volume, onValueChange = onVolumeChange)
-        }
-
-        Text("Vol: ${track.volume}", color = Color(0xFF81D4FA), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-
-        // Chorus CC #93 (ringkas di bawah Vol, tanpa merombak layout utama)
-        Text("Chr: ${track.chorus}", color = Color(0xFFCE93D8), fontSize = 10.sp)
-        Slider(
-            value = track.chorus.toFloat(),
-            onValueChange = { onChorusChange(it.roundToInt()) },
-            valueRange = 0f..127f,
-            modifier = Modifier.height(22.dp)
-        )
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = { onVelScaleChange(track.velocityScale - 10) },
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.size(22.dp)
-            ) { Text("-", color = Color.White, fontSize = 12.sp) }
-            Text("V:${track.velocityScale}%", color = Color(0xFFA5D6A7), fontSize = 9.sp)
-            TextButton(
-                onClick = { onVelScaleChange(track.velocityScale + 10) },
-                contentPadding = PaddingValues(0.dp),
-                modifier = Modifier.size(22.dp)
-            ) { Text("+", color = Color.White, fontSize = 12.sp) }
-        }
-    }
-}
-
-@Composable
-fun SmallToggleButton(label: String, active: Boolean, activeColor: Color, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        contentPadding = PaddingValues(0.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = if (active) activeColor else Color(0xFF2D333B)
-        ),
-        modifier = Modifier.size(width = 34.dp, height = 24.dp),
-        shape = RoundedCornerShape(4.dp)
-    ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
-    }
-}
-
-@Composable
-fun VerticalVolumeFader(value: Int, onValueChange: (Int) -> Unit) {
-    val currentValue by rememberUpdatedState(value)
-    Canvas(
-        modifier = Modifier
-            .width(42.dp)
-            .fillMaxHeight()
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { change, dragAmount ->
-                    change.consume()
-                    val delta = (-dragAmount / size.height) * 127f
-                    val next = (currentValue + delta).roundToInt().coerceIn(0, 127)
-                    onValueChange(next)
-                }
-            }
-    ) {
-        val centerX = size.width / 2f
-        val pad = 16f
-        val trackHeight = size.height - pad * 2
-        val fraction = currentValue / 127f
-        val thumbY = pad + trackHeight * (1f - fraction)
-
-        drawLine(
-            color = Color(0xFF37474F),
-            start = Offset(centerX, pad),
-            end = Offset(centerX, size.height - pad),
-            strokeWidth = 10f
-        )
-        drawLine(
-            color = Color(0xFF29B6F6),
-            start = Offset(centerX, size.height - pad),
-            end = Offset(centerX, thumbY),
-            strokeWidth = 10f
-        )
-        drawRoundRect(
-            color = Color(0xFFECEFF1),
-            topLeft = Offset(centerX - 18f, thumbY - 10f),
-            size = Size(36f, 20f),
-            cornerRadius = CornerRadius(4f, 4f)
-        )
-    }
-}
+        Text("Prg: ${track.program}", color = Color(0xFF90
