@@ -287,16 +287,83 @@ class PianoRollActivity : Activity() {
         }
     }
 
+    
+    private var nativeEngineReady = false
+    private var loadedMidiPath: String? = null
+    private var loadedSf2Key: String? = null
+
+    private fun copyUriToCacheFile(uri: android.net.Uri, fileName: String): String? {
+        return try {
+            val dir = java.io.File(cacheDir, "midi_engine").apply { mkdirs() }
+            val outFile = java.io.File(dir, fileName)
+            contentResolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output) }
+            } ?: return null
+            if (outFile.length() > 0L) outFile.absolutePath else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveSf2PathsFromPrefs(): Pair<String?, String?> {
+        val prefs = getSharedPreferences("mihar_sf2_prefs", android.content.Context.MODE_PRIVATE)
+        val p1 = prefs.getString("sf2_slot1_path", null)?.takeIf { java.io.File(it).exists() }
+            ?: prefs.getString("sf2_slot1_uri", null)?.let {
+                copyUriToCacheFile(android.net.Uri.parse(it), "slot1.sf2")
+            }
+        val p2 = prefs.getString("sf2_slot2_path", null)?.takeIf { java.io.File(it).exists() }
+            ?: prefs.getString("sf2_slot2_uri", null)?.let {
+                copyUriToCacheFile(android.net.Uri.parse(it), "slot2.sf2")
+            }
+        return p1 to p2
+    }
+
+    private fun ensureNativeEngineReady(midiUri: android.net.Uri): Boolean {
+        return try {
+            val midiPath = copyUriToCacheFile(midiUri, "current_track.mid") ?: return false
+            if (!nativeEngineReady) {
+                nativeEngineReady = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeInit()
+            }
+            if (!nativeEngineReady) return false
+
+            val (slot1Path, slot2Path) = resolveSf2PathsFromPrefs()
+            val primarySf2 = slot1Path ?: slot2Path
+            val sf2Key = "${slot1Path.orEmpty()}|${slot2Path.orEmpty()}"
+            if (primarySf2 != null && sf2Key != loadedSf2Key) {
+                val ok = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeLoadSoundFont(primarySf2)
+                if (!ok) return false
+                loadedSf2Key = sf2Key
+            }
+
+            if (midiPath != loadedMidiPath) {
+                val ok = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeLoadMidi(midiPath)
+                if (!ok) return false
+                loadedMidiPath = midiPath
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private fun startMidiPlayback() {
         val uri = selectedMidiUri
-        if (mediaPlayer == null && uri != null) {
-            prepareMidiPlayer(uri)
-        }
-        val mp = mediaPlayer
-        if (mp == null) {
+        if (uri == null) {
             Toast.makeText(this, "Pilih file .mid dulu lewat tombol MIDI", Toast.LENGTH_SHORT).show()
             return
         }
+        if (ensureNativeEngineReady(uri)) {
+            releaseMediaPlayerOnly()
+            try {
+                com.miharmusik.midiplayer.audio.MidiNativeEngine.nativePlay()
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        if (mediaPlayer == null) {
+            prepareMidiPlayer(uri)
+        }
+        val mp = mediaPlayer ?: return
         try {
             mp.setVolume(volume / 100f, volume / 100f)
             if (!mp.isPlaying) mp.start()
@@ -307,18 +374,37 @@ class PianoRollActivity : Activity() {
 
     private fun pauseMidiPlayback() {
         try {
+            if (nativeEngineReady) {
+                com.miharmusik.midiplayer.audio.MidiNativeEngine.nativePause()
+            }
+        } catch (_: Throwable) {
+        }
+        try {
             mediaPlayer?.let { if (it.isPlaying) it.pause() }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseMediaPlayerOnly() {
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mediaPlayer?.release()
+        } catch (_: Exception) {
+        }
+        mediaPlayer = null
     }
 
     private fun releaseMidiPlayer() {
         try {
-            mediaPlayer?.stop()
-        } catch (_: Exception) {}
-        try {
-            mediaPlayer?.release()
-        } catch (_: Exception) {}
-        mediaPlayer = null
+            if (nativeEngineReady) {
+                com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeStop()
+            }
+        } catch (_: Throwable) {
+        }
+        releaseMediaPlayerOnly()
     }
 
     override fun onDestroy() {
