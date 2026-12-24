@@ -120,7 +120,7 @@ class PianoRollActivity : Activity() {
         })
 
         // Waterfall + Keyboard Canvas
-        val rollView = WaterfallKeyboardView(this).apply {
+        val waterfallView = WaterfallKeyboardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         rollViewRef = rollView
@@ -224,7 +224,7 @@ class PianoRollActivity : Activity() {
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#1B314A"))
         })
-        if (rollView == null) {
+        if (this.rollView == null) {
             val view = com.miharmusik.midiplayer.ui.PianoRollCanvasView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -232,7 +232,7 @@ class PianoRollActivity : Activity() {
                 )
             }
             root.addView(view)
-            rollView = view
+            this.rollView = view
         }
         root.addView(bottomRow)
 
