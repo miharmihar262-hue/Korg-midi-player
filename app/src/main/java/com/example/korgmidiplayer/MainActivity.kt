@@ -1,4 +1,4 @@
-package com.example.korgmidiplayer
+package com.miharmusik.midiplayer
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -7,9 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.korgmidiplayer.audio.MidiNativeEngine
-import com.example.korgmidiplayer.ui.MidiMixerScreen
-import com.example.korgmidiplayer.ui.MidiPlayerViewModel
+import com.miharmusik.midiplayer.audio.MidiNativeEngine
+import com.miharmusik.midiplayer.ui.MidiMixerScreen
+import com.miharmusik.midiplayer.ui.MidiPlayerViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
