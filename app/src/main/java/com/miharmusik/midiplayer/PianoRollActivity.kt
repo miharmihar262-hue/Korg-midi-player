@@ -275,7 +275,7 @@ class PianoRollActivity : Activity() {
                 setVolume(volume / 100f, volume / 100f)
                 prepare()
                 setOnCompletionListener {
-                    isPlaying = false
+                    this@PianoRollActivity.isPlaying = false
                     stopAnimationLoop()
                 }
             }
