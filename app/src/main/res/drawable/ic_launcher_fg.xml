@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Lingkaran aksen luar -->
+    <path
+        android:fillColor="#18181B"
+        android:pathData="M54,22A32,32 0 1,1 54,86A32,32 0 1,1 54,22Z" />
+    <!-- Batang equalizer / MIDI -->
+    <path
+        android:fillColor="#F97316"
+        android:pathData="M36,64h6v10h-6zM47,44h6v30h-6zM58,34h6v40h-6zM69,50h6v24h-6z" />
+    <!-- Garis aksen atas -->
+    <path
+        android:fillColor="#FDBA74"
+        android:pathData="M36,34h39v4h-39z" />
+</vector>
