@@ -35,6 +35,9 @@ struct MidiEngine {
     fluid_audio_driver_t* adriver = nullptr;
     fluid_player_t* player = nullptr;
     int sfontId = FLUID_FAILED;
+    int sfontIdPrimary = FLUID_FAILED;
+    int sfontIdFallback = FLUID_FAILED;
+    bool fallbackFillEnabled = true;
     std::mutex engineMutex;
     MidiCallbackCtx liveCtx;
 
@@ -175,9 +178,24 @@ int handleMidiEventCtx(void* data, fluid_midi_event_t* event) {
                 int outChorus = engine->userChorusLock[ch].load() ? engine->channelChorus[ch].load() : val;
                 fluid_midi_event_set_value(event, outChorus);
             }
-        } else if (type == 0xC0 && ctx->updateMeter) {
-            engine->channelProgram[ch].store(fluid_midi_event_get_program(event));
+        } else if (type == 0xC0) {
+        int prog = fluid_midi_event_get_program(event);
+        if (ctx->updateMeter) {
+            engine->channelProgram[ch].store(prog);
         }
+        if (ctx->targetSynth && (engine->sfontIdPrimary != FLUID_FAILED || engine->sfontIdFallback != FLUID_FAILED)) {
+            int bank = (ch == 9) ? 128 : 0;
+            fluid_sfont_t* sf1 = (engine->sfontIdPrimary != FLUID_FAILED)
+                ? fluid_synth_get_sfont_by_id(ctx->targetSynth, engine->sfontIdPrimary) : nullptr;
+            fluid_sfont_t* sf2 = (engine->fallbackFillEnabled && engine->sfontIdFallback != FLUID_FAILED)
+                ? fluid_synth_get_sfont_by_id(ctx->targetSynth, engine->sfontIdFallback) : nullptr;
+            if (sf1 && fluid_sfont_get_preset(sf1, bank, prog) != nullptr) {
+                fluid_synth_program_select(ctx->targetSynth, ch, engine->sfontIdPrimary, bank, prog);
+            } else if (sf2 && fluid_sfont_get_preset(sf2, bank, prog) != nullptr) {
+                fluid_synth_program_select(ctx->targetSynth, ch, engine->sfontIdFallback, bank, prog);
+            }
+        }
+    }
     }
 
     return fluid_synth_handle_midi_event(ctx->targetSynth, event);
