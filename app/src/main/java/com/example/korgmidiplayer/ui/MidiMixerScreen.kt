@@ -36,6 +36,11 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
     val sf2Picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.loadSoundFont(it) }
     }
+    val addSf2Picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.addSoundFonts(uris)
+        }
+    }
     val midiPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.loadMidiFile(it) }
     }
@@ -88,6 +93,19 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                 Text(state.sf2Name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp)
             }
 
+            FilledTonalButton(
+                onClick = { addSf2Picker.launch(arrayOf("*/*")) },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color(0xFF263238),
+                    contentColor = Color(0xFF81D4FA)
+                )
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Tambah SF2", modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(2.dp))
+                Text("SF2", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+
             Button(
                 onClick = { midiPicker.launch(arrayOf("audio/midi", "audio/x-midi", "*/*")) },
                 modifier = Modifier.weight(1f),
@@ -110,6 +128,37 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("MP3", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (state.loadedSoundFonts.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items(state.loadedSoundFonts, key = { it }) { sf2Item ->
+                    InputChip(
+                        selected = true,
+                        onClick = {},
+                        label = {
+                            Text(
+                                sf2Item.substringAfterLast("/"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 10.sp
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { viewModel.removeSoundFont(sf2Item) },
+                                modifier = Modifier.size(18.dp)
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Hapus SF2", modifier = Modifier.size(12.dp))
+                            }
+                        }
+                    )
+                }
             }
         }
 
