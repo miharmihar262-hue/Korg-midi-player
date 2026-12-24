@@ -34,6 +34,7 @@ object Sf2Manager {
         } ?: throw IOException("Tidak bisa membuka file SF2")
 
         addCustomSf2(context, dest.absolutePath)
+        saveActiveSf2(context, dest.absolutePath)
         return dest
     }
 
@@ -43,6 +44,26 @@ object Sf2Manager {
             add(path)
         }
         prefs.edit().putStringSet(KEY_CUSTOM_LIST, updated).apply()
+    }
+
+    fun removeCustomSf2(context: Context, path: String) {
+        val prefs = prefs(context)
+        val updated = HashSet(prefs.getStringSet(KEY_CUSTOM_LIST, emptySet()).orEmpty()).apply {
+            remove(path)
+        }
+        prefs.edit().putStringSet(KEY_CUSTOM_LIST, updated).apply()
+
+        val active = prefs.getString(KEY_ACTIVE_PATH, null)
+        if (active == path) {
+            prefs.edit().putString(KEY_ACTIVE_PATH, updated.firstOrNull()).apply()
+        }
+    }
+
+    fun clearAllCustomSf2(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_CUSTOM_LIST)
+            .remove(KEY_ACTIVE_PATH)
+            .apply()
     }
 
     fun getCustomSf2List(context: Context): List<File> {
