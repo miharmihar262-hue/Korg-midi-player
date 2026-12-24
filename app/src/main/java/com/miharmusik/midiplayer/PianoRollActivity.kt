@@ -627,5 +627,27 @@ class PianoRollActivity : Activity() {
         } catch (_: Exception) {
             null
         }
-    }
+    
+
+    private fun invokeNativeExportToMp3Direct(
+            sf2Path: String,
+            midiPath: String,
+            outMp3Path: String,
+            customBpm: Double = 0.0,
+            bitrateKbps: Int = 192
+        ): Boolean {
+            return try {
+                com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeExportToMp3(
+                    sf2Path = sf2Path,
+                    midiPath = midiPath,
+                    outMp3Path = outMp3Path,
+                    customBpm = customBpm,
+                    bitrateKbps = bitrateKbps
+                )
+            } catch (e: Throwable) {
+                android.util.Log.e("PianoRollExport", "nativeExportToMp3 error", e)
+                false
+            }
+        }
+}
 }
