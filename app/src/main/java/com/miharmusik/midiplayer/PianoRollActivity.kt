@@ -11,6 +11,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.widget.Toast
 import android.view.Gravity
@@ -22,6 +24,8 @@ import android.widget.TextView
 
 class PianoRollActivity : Activity() {
     private var isPlaying = false
+    private val handler = Handler(Looper.getMainLooper())
+    private var rollViewRef: WaterfallKeyboardView? = null
     private var bpm = 142
     private var volume = 85
     private var transpose = 2
@@ -114,6 +118,7 @@ class PianoRollActivity : Activity() {
         val rollView = WaterfallKeyboardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
+        rollViewRef = rollView
         root.addView(rollView)
 
         // Tool Buttons Row
@@ -165,6 +170,7 @@ class PianoRollActivity : Activity() {
             setOnClickListener {
                 isPlaying = !isPlaying
                 text = if (isPlaying) "❚❚" else "▶ / ❚❚"
+                if (isPlaying) startAnimationLoop() else stopAnimationLoop()
             }
         }
         transportRow.addView(Button(this).apply { text = "■"; setTextColor(Color.WHITE); setBackgroundColor(Color.parseColor("#172A40")) }, lpWeight())
@@ -225,6 +231,31 @@ class PianoRollActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+
+    private val animTick = object : Runnable {
+        override fun run() {
+            if (!isPlaying) return
+            val speed = (bpm / 120f).coerceIn(0.4f, 2.5f) * 10f
+            rollViewRef?.advance(speed)
+            handler.postDelayed(this, 24L)
+        }
+    }
+
+    private fun startAnimationLoop() {
+        handler.removeCallbacks(animTick)
+        handler.post(animTick)
+    }
+
+    private fun stopAnimationLoop() {
+        handler.removeCallbacks(animTick)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        isPlaying = false
+        stopAnimationLoop()
+    }
+
     private class WaterfallKeyboardView(context: Context) : View(context) {
         private val bgPaint = Paint().apply { color = Color.parseColor("#0A1624") }
         private val gridPaint = Paint().apply {
@@ -245,6 +276,13 @@ class PianoRollActivity : Activity() {
         private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 26f
+        }
+
+        private var scrollOffset = 0f
+
+        fun advance(dy: Float) {
+            scrollOffset += dy
+            invalidate()
         }
 
         private val notes = listOf(
@@ -271,7 +309,10 @@ class PianoRollActivity : Activity() {
                 val (nx, ny, col) = item
                 notePaint.color = col
                 val left = w * nx
-                val top = kbTop * ny
+                val noteH = kbTop * (0.18f + (idx % 2) * 0.06f)
+                val rawTop = kbTop * ny + scrollOffset
+                val span = kbTop + noteH
+                val top = ((rawTop % span) + span) % span - noteH
                 canvas.drawRoundRect(RectF(left, top, left + w * 0.055f, top + kbTop * (0.18f + (idx % 2) * 0.06f)), 10f, 10f, notePaint)
             }
 
