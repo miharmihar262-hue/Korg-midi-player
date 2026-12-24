@@ -1,9 +1,9 @@
-package com.example.korgmidiplayer.audio
+package com.miharmusik.midiplayer.audio
 
 object MidiNativeEngine {
     init {
         System.loadLibrary("fluidsynth")
-        System.loadLibrary("korgmidiengine")
+        System.loadLibrary("miharmidiengine")
     }
 
     external fun nativeInit(): Boolean
@@ -16,6 +16,7 @@ object MidiNativeEngine {
     external fun nativeSetBpm(bpm: Double)
     external fun nativeSetChannelVolume(channel: Int, volume: Int)
     external fun nativeSetChannelPan(channel: Int, pan: Int)
+    external fun nativeSetChannelChorus(channel: Int, chorus: Int)
     external fun nativeSetChannelMute(channel: Int, mute: Boolean)
     external fun nativeSetChannelSolo(channel: Int, solo: Boolean)
     external fun nativeSetVelocityCurve(curveId: Int)
