@@ -1,12 +1,16 @@
 package com.example.korgmidiplayer
 
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -19,7 +23,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var spinnerSf2: Spinner
     private lateinit var btnAddSf2: Button
     private lateinit var btnSaveSf2: Button
-    private var tvActiveSf2: TextView? = null
+    private lateinit var tvActiveSf2: TextView
 
     private val sf2Entries = mutableListOf<Sf2Entry>()
     private lateinit var spinnerAdapter: ArrayAdapter<String>
@@ -34,34 +38,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val spinnerId = resources.getIdentifier("spinnerSf2", "id", packageName)
-        val addId = resources.getIdentifier("btnAddSf2", "id", packageName)
-        val saveId = resources.getIdentifier("btnSaveSf2", "id", packageName)
-        val activeTvId = resources.getIdentifier("tvActiveSf2", "id", packageName)
-
-        if (spinnerId == 0 || addId == 0 || saveId == 0) {
-            Toast.makeText(
-                this,
-                "ID spinnerSf2 / btnAddSf2 / btnSaveSf2 belum ditemukan di layout",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        spinnerSf2 = findViewById(spinnerId)
-        btnAddSf2 = findViewById(addId)
-        btnSaveSf2 = findViewById(saveId)
-        if (activeTvId != 0) tvActiveSf2 = findViewById(activeTvId)
-
-        btnAddSf2.setCompoundDrawablesWithIntrinsicBounds(
-            android.R.drawable.ic_input_add, 0, 0, 0
-        )
-        btnAddSf2.compoundDrawablePadding = 12
-
-        btnSaveSf2.setCompoundDrawablesWithIntrinsicBounds(
-            android.R.drawable.ic_menu_save, 0, 0, 0
-        )
-        btnSaveSf2.compoundDrawablePadding = 12
+        val root = buildUi()
+        setContentView(root)
 
         val initialItems = mutableListOf<String>()
         spinnerAdapter = ArrayAdapter<String>(
@@ -85,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 id: Long
             ) {
                 val entry = sf2Entries.getOrNull(position) ?: return
-                tvActiveSf2?.text = "Dipilih: ${entry.label} (tekan Save)"
+                tvActiveSf2.text = "Dipilih: ${entry.label} (tekan Save)"
             }
 
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -107,6 +85,88 @@ class MainActivity : ComponentActivity() {
         }
 
         restoreSavedSoundFont()
+    }
+
+    private fun buildUi(): View {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val gap = (12 * resources.displayMetrics.density).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Color.parseColor("#18181B"))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val tvTitle = TextView(this).apply {
+            text = "Korg MIDI Player — SF2 Manager"
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = gap }
+        }
+        root.addView(tvTitle)
+
+        tvActiveSf2 = TextView(this).apply {
+            text = "Aktif: Default (Assets)"
+            textSize = 14f
+            setTextColor(Color.parseColor("#D4D4D8"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = gap }
+        }
+        root.addView(tvActiveSf2)
+
+        spinnerSf2 = Spinner(this).apply {
+            setBackgroundColor(Color.parseColor("#27272A"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (48 * resources.displayMetrics.density).toInt()
+            ).apply { bottomMargin = gap }
+        }
+        root.addView(spinnerSf2)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        btnAddSf2 = Button(this).apply {
+            text = "Add SF2"
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_input_add, 0, 0, 0)
+            compoundDrawablePadding = (8 * resources.displayMetrics.density).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply { rightMargin = gap / 2 }
+        }
+        btnRow.addView(btnAddSf2)
+
+        btnSaveSf2 = Button(this).apply {
+            text = "Save"
+            setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_save, 0, 0, 0)
+            compoundDrawablePadding = (8 * resources.displayMetrics.density).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply { leftMargin = gap / 2 }
+        }
+        btnRow.addView(btnSaveSf2)
+
+        root.addView(btnRow)
+        return root
     }
 
     private fun importMultipleSf2(uris: List<Uri>) {
@@ -171,7 +231,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateActiveLabel(name: String) {
-        tvActiveSf2?.text = "Aktif: $name"
+        tvActiveSf2.text = "Aktif: $name"
     }
 
     private fun applySoundFont(path: String?) {
