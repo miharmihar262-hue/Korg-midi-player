@@ -123,8 +123,8 @@ class PianoRollActivity : Activity() {
         val waterfallView = WaterfallKeyboardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        rollViewRef = rollView
-        root.addView(rollView)
+        rollViewRef = waterfallView
+        root.addView(waterfallView)
 
         // Tool Buttons Row
         val toolRow = LinearLayout(this).apply {
@@ -627,7 +627,7 @@ class PianoRollActivity : Activity() {
         } catch (_: Exception) {
             null
         }
-    
+    }
 
     private fun invokeNativeExportToMp3Direct(
             sf2Path: String,
@@ -650,4 +650,4 @@ class PianoRollActivity : Activity() {
             }
         }
 }
-}
+
