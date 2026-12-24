@@ -9,15 +9,15 @@
 #include <mutex>
 #include <vector>
 
-#define LOG_TAG "KorgMidiEngine"
+#define LOG_TAG "MiharMidiEngine"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 enum VelocityCurve {
     CURVE_LINEAR = 0,
-    CURVE_KORG_SOFT = 1,
-    CURVE_KORG_MEDIUM = 2,
-    CURVE_KORG_HARD = 3,
+    CURVE_MIHAR_SOFT = 1,
+    CURVE_MIHAR_MEDIUM = 2,
+    CURVE_MIHAR_HARD = 3,
     CURVE_FIXED_110 = 4
 };
 
@@ -40,15 +40,17 @@ struct MidiEngine {
 
     std::atomic<int> channelVol[16];
     std::atomic<int> channelPan[16];
+    std::atomic<int> channelChorus[16];
     std::atomic<bool> channelMute[16];
     std::atomic<bool> channelSolo[16];
     std::atomic<bool> userVolLock[16];
     std::atomic<bool> userPanLock[16];
+    std::atomic<bool> userChorusLock[16];
     std::atomic<int> channelVelScale[16];
     std::atomic<int> channelProgram[16];
     std::atomic<int> channelActivity[16];
 
-    std::atomic<int> globalVelocityCurve{CURVE_KORG_MEDIUM};
+    std::atomic<int> globalVelocityCurve{CURVE_MIHAR_MEDIUM};
 
     MidiEngine() {
         resetChannels(true);
@@ -58,8 +60,10 @@ struct MidiEngine {
         for (int i = 0; i < 16; ++i) {
             channelVol[i].store(100);
             channelPan[i].store(64);
+            channelChorus[i].store(0);
             userVolLock[i].store(false);
             userPanLock[i].store(false);
+            userChorusLock[i].store(false);
             channelProgram[i].store(0);
             channelActivity[i].store(0);
             if (resetAll) {
@@ -82,22 +86,22 @@ struct MidiEngine {
         return anySolo && !channelSolo[ch].load();
     }
 
-    int mapKorgVelocity(int rawVel, int ch) const {
+    int mapVelocity(int rawVel, int ch) const {
         if (rawVel <= 0) return 0;
 
         double norm = rawVel / 127.0;
         double curved = norm;
 
         switch (globalVelocityCurve.load()) {
-            case CURVE_KORG_SOFT:
+            case CURVE_MIHAR_SOFT:
                 curved = std::pow(norm, 0.65);
                 break;
-            case CURVE_KORG_MEDIUM: {
+            case CURVE_MIHAR_MEDIUM: {
                 double s = norm * norm * (3.0 - 2.0 * norm);
                 curved = 0.45 * norm + 0.55 * s;
                 break;
             }
-            case CURVE_KORG_HARD:
+            case CURVE_MIHAR_HARD:
                 curved = std::pow(norm, 1.45);
                 break;
             case CURVE_FIXED_110:
@@ -133,10 +137,10 @@ int handleMidiEventCtx(void* data, fluid_midi_event_t* event) {
             int vel = fluid_midi_event_get_velocity(event);
             if (vel > 0) {
                 if (muted) return FLUID_OK;
-                int korgVel = engine->mapKorgVelocity(vel, ch);
-                fluid_midi_event_set_velocity(event, korgVel);
+                int mappedVel = engine->mapVelocity(vel, ch);
+                fluid_midi_event_set_velocity(event, mappedVel);
                 if (ctx->updateMeter) {
-                    engine->channelActivity[ch].store(korgVel);
+                    engine->channelActivity[ch].store(mappedVel);
                 }
             }
         } else if (type == 0xB0) {
@@ -155,6 +159,12 @@ int handleMidiEventCtx(void* data, fluid_midi_event_t* event) {
                 }
                 int outPan = engine->userPanLock[ch].load() ? engine->channelPan[ch].load() : val;
                 fluid_midi_event_set_value(event, outPan);
+            } else if (cc == 93) {
+                if (!engine->userChorusLock[ch].load() && ctx->updateMeter) {
+                    engine->channelChorus[ch].store(val);
+                }
+                int outChorus = engine->userChorusLock[ch].load() ? engine->channelChorus[ch].load() : val;
+                fluid_midi_event_set_value(event, outChorus);
             }
         } else if (type == 0xC0 && ctx->updateMeter) {
             engine->channelProgram[ch].store(fluid_midi_event_get_program(event));
@@ -175,7 +185,7 @@ static void applyEffectiveVolumes(MidiEngine* engine) {
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeInit(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeInit(JNIEnv*, jobject) {
     if (gEngine) return JNI_TRUE;
     gEngine = new MidiEngine();
     std::lock_guard<std::mutex> lock(gEngine->engineMutex);
@@ -212,7 +222,7 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeInit(JNIEnv*, jobje
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeLoadSoundFont(JNIEnv* env, jobject, jstring jPath) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeLoadSoundFont(JNIEnv* env, jobject, jstring jPath) {
     if (!gEngine || !gEngine->synth) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(gEngine->engineMutex);
 
@@ -229,7 +239,7 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeLoadSoundFont(JNIEn
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeLoadMidi(JNIEnv* env, jobject, jstring jPath) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeLoadMidi(JNIEnv* env, jobject, jstring jPath) {
     if (!gEngine || !gEngine->synth) return JNI_FALSE;
     std::lock_guard<std::mutex> lock(gEngine->engineMutex);
 
@@ -254,20 +264,20 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeLoadMidi(JNIEnv* en
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativePlay(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativePlay(JNIEnv*, jobject) {
     if (!gEngine || !gEngine->player) return;
     fluid_player_play(gEngine->player);
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativePause(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativePause(JNIEnv*, jobject) {
     if (!gEngine || !gEngine->player) return;
     fluid_player_stop(gEngine->player);
     for (int ch = 0; ch < 16; ++ch) fluid_synth_all_notes_off(gEngine->synth, ch);
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeStop(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeStop(JNIEnv*, jobject) {
     if (!gEngine || !gEngine->player) return;
     fluid_player_stop(gEngine->player);
     fluid_player_seek(gEngine->player, 0);
@@ -275,14 +285,14 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeStop(JNIEnv*, jobje
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSeek(JNIEnv*, jobject, jint ticks) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSeek(JNIEnv*, jobject, jint ticks) {
     if (!gEngine || !gEngine->player) return;
     for (int ch = 0; ch < 16; ++ch) fluid_synth_all_notes_off(gEngine->synth, ch);
     fluid_player_seek(gEngine->player, ticks);
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetBpm(JNIEnv*, jobject, jdouble bpm) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetBpm(JNIEnv*, jobject, jdouble bpm) {
     if (!gEngine || !gEngine->player) return;
     if (bpm <= 0.0) {
         fluid_player_set_tempo(gEngine->player, FLUID_PLAYER_TEMPO_INTERNAL, 1.0);
@@ -292,7 +302,7 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetBpm(JNIEnv*, job
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelVolume(JNIEnv*, jobject, jint ch, jint vol) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetChannelVolume(JNIEnv*, jobject, jint ch, jint vol) {
     if (!gEngine || !gEngine->synth || ch < 0 || ch >= 16) return;
     gEngine->userVolLock[ch].store(true);
     gEngine->channelVol[ch].store(std::clamp(vol, 0, 127));
@@ -301,7 +311,7 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelVolume(JN
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelPan(JNIEnv*, jobject, jint ch, jint pan) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetChannelPan(JNIEnv*, jobject, jint ch, jint pan) {
     if (!gEngine || !gEngine->synth || ch < 0 || ch >= 16) return;
     gEngine->userPanLock[ch].store(true);
     int clamped = std::clamp(pan, 0, 127);
@@ -310,43 +320,53 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelPan(JNIEn
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelMute(JNIEnv*, jobject, jint ch, jboolean mute) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetChannelChorus(JNIEnv*, jobject, jint ch, jint chorus) {
+    if (!gEngine || !gEngine->synth || ch < 0 || ch >= 16) return;
+    gEngine->userChorusLock[ch].store(true);
+    int clamped = std::clamp(chorus, 0, 127);
+    gEngine->channelChorus[ch].store(clamped);
+    fluid_synth_cc(gEngine->synth, ch, 93, clamped);
+}
+
+JNIEXPORT void JNICALL
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetChannelMute(JNIEnv*, jobject, jint ch, jboolean mute) {
     if (!gEngine || ch < 0 || ch >= 16) return;
     gEngine->channelMute[ch].store(mute);
     applyEffectiveVolumes(gEngine);
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelSolo(JNIEnv*, jobject, jint ch, jboolean solo) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetChannelSolo(JNIEnv*, jobject, jint ch, jboolean solo) {
     if (!gEngine || ch < 0 || ch >= 16) return;
     gEngine->channelSolo[ch].store(solo);
     applyEffectiveVolumes(gEngine);
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetVelocityCurve(JNIEnv*, jobject, jint curveId) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetVelocityCurve(JNIEnv*, jobject, jint curveId) {
     if (!gEngine) return;
     gEngine->globalVelocityCurve.store(curveId);
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeSetChannelVelScale(JNIEnv*, jobject, jint ch, jint scalePercent) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeSetChannelVelScale(JNIEnv*, jobject, jint ch, jint scalePercent) {
     if (!gEngine || ch < 0 || ch >= 16) return;
     gEngine->channelVelScale[ch].store(std::clamp(scalePercent, 50, 150));
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeResetMixerLocks(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeResetMixerLocks(JNIEnv*, jobject) {
     if (!gEngine || !gEngine->synth) return;
     gEngine->resetChannels(true);
     applyEffectiveVolumes(gEngine);
     for (int ch = 0; ch < 16; ++ch) {
         fluid_synth_cc(gEngine->synth, ch, 10, 64);
+        fluid_synth_cc(gEngine->synth, ch, 93, 0);
     }
 }
 
 JNIEXPORT jintArray JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeGetSnapshot(JNIEnv* env, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeGetSnapshot(JNIEnv* env, jobject) {
     jint buf[85] = {0};
     if (gEngine && gEngine->player) {
         buf[0] = (fluid_player_get_status(gEngine->player) == FLUID_PLAYER_PLAYING) ? 1 : 0;
@@ -370,17 +390,17 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeGetSnapshot(JNIEnv*
 }
 
 JNIEXPORT jint JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeGetExportProgress(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeGetExportProgress(JNIEnv*, jobject) {
     return gExportProgress.load();
 }
 
 JNIEXPORT void JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeCancelExport(JNIEnv*, jobject) {
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeCancelExport(JNIEnv*, jobject) {
     gCancelExport.store(true);
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeExportToMp3(
+Java_com_miharmusik_midiplayer_audio_MidiNativeEngine_nativeExportToMp3(
         JNIEnv* env, jobject,
         jstring jSf2Path, jstring jMidiPath, jstring jOutMp3Path,
         jdouble customBpm, jint bitrateKbps) {
@@ -430,6 +450,7 @@ Java_com_example_korgmidiplayer_audio_MidiNativeEngine_nativeExportToMp3(
         int vol = gEngine->isChannelEffectivelyMuted(ch) ? 0 : gEngine->channelVol[ch].load();
         fluid_synth_cc(expSynth, ch, 7, vol);
         fluid_synth_cc(expSynth, ch, 10, gEngine->channelPan[ch].load());
+        fluid_synth_cc(expSynth, ch, 93, gEngine->channelChorus[ch].load());
     }
 
     if (customBpm > 0.0) {
