@@ -1,7 +1,6 @@
 package com.example.korgmidiplayer
 
 import android.graphics.Color
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -19,8 +18,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.korgmidiplayer.audio.MidiNativeEngine
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
 
@@ -44,7 +45,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var trackAdapter: ArrayAdapter<String>
 
     private var selectedMidiFile: File? = null
-    private var mediaPlayer: MediaPlayer? = null
+    private var engineReady = false
+    private var isExporting = false
+    private val ioExecutor = Executors.newSingleThreadExecutor()
 
     private val pickMultipleSf2Launcher = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -64,6 +67,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContentView(buildUi())
+
+        engineReady = try {
+            MidiNativeEngine.nativeInit()
+        } catch (e: Throwable) {
+            Toast.makeText(this, "Gagal memuat native engine: ${e.message}", Toast.LENGTH_LONG).show()
+            false
+        }
 
         spinnerAdapter = ArrayAdapter<String>(
             this,
@@ -346,50 +356,91 @@ class MainActivity : ComponentActivity() {
             Toast.makeText(this, "Pilih file MIDI dulu lewat Pick MIDI", Toast.LENGTH_SHORT).show()
             return
         }
-        stopMidi()
-        try {
-            mediaPlayer = MediaPlayer().apply {
-                setDataSource(file.absolutePath)
-                prepare()
-                start()
-            }
-            Toast.makeText(this, "Memutar: ${file.name}", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Format MIDI perlu engine SF2/JNI: ${e.message}", Toast.LENGTH_SHORT).show()
+        if (!engineReady) {
+            Toast.makeText(this, "Engine audio belum siap", Toast.LENGTH_SHORT).show()
+            return
         }
+
+        val activeSf2Path = Sf2Manager.getActiveSf2(this)?.absolutePath
+        applySoundFont(activeSf2Path)
+
+        stopMidi()
+        val midiLoaded = MidiNativeEngine.nativeLoadMidi(file.absolutePath)
+        if (!midiLoaded) {
+            Toast.makeText(this, "Gagal memuat MIDI ke engine", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        MidiNativeEngine.nativePlay()
+        Toast.makeText(this, "Memutar: ${file.name}", Toast.LENGTH_SHORT).show()
     }
 
     private fun stopMidi() {
-        mediaPlayer?.run {
-            try {
-                stop()
-            } catch (_: Exception) {
-            }
-            release()
+        if (!engineReady) return
+        try {
+            MidiNativeEngine.nativeStop()
+        } catch (_: Throwable) {
         }
-        mediaPlayer = null
     }
 
     private fun convertMidiToMp3HighQuality() {
+        if (isExporting) {
+            Toast.makeText(this, "Proses export MP3 masih berjalan", Toast.LENGTH_SHORT).show()
+            return
+        }
         val midi = selectedMidiFile ?: run {
             Toast.makeText(this, "Pilih file MIDI dulu lewat Pick MIDI", Toast.LENGTH_SHORT).show()
             return
         }
-        val activeSf2Path = Sf2Manager.getActiveSf2(this)?.absolutePath
+        if (!engineReady) {
+            Toast.makeText(this, "Engine audio belum siap", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val sf2Path = resolveSf2LocalPath(Sf2Manager.getActiveSf2(this)?.absolutePath) ?: run {
+            Toast.makeText(this, "SoundFont (.sf2) tidak ditemukan", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         val selectedTrack = trackItems.getOrNull(spinnerTracks.selectedItemPosition) ?: "All Tracks"
         val mp3Dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: filesDir
+        mp3Dir.mkdirs()
         val outMp3 = File(mp3Dir, "${midi.nameWithoutExtension}_320k.mp3")
 
         val sampleRate = 48000
         val bitrateKbps = 320
+        val customBpm = 0.0 // 0.0 = pakai BPM asli dari file MIDI
 
-        tvConvertStatus.text =
-            "Target MP3: ${outMp3.name} | $bitrateKbps kbps | ${sampleRate}Hz | $selectedTrack | SF2: ${activeSf2Path?.let { File(it).name } ?: "Default"}"
-        Toast.makeText(
-            this,
-            "UI MP3 320k siap; hubungkan render PCM + encoder LAME/JNI untuk menulis file",
-            Toast.LENGTH_LONG
-        ).show()
+        isExporting = true
+        btnConvertMp3.isEnabled = false
+        tvConvertStatus.text = "Rendering MP3: ${outMp3.name} | $bitrateKbps kbps | ${sampleRate}Hz | $selectedTrack"
+
+        ioExecutor.execute {
+            val ok = try {
+                MidiNativeEngine.nativeExportToMp3(
+                    sf2Path = sf2Path,
+                    midiPath = midi.absolutePath,
+                    outMp3Path = outMp3.absolutePath,
+                    customBpm = customBpm,
+                    bitrateKbps = bitrateKbps
+                )
+            } catch (_: Throwable) {
+                false
+            }
+
+            runOnUiThread {
+                isExporting = false
+                btnConvertMp3.isEnabled = true
+                if (ok && outMp3.exists() && outMp3.length() > 0L) {
+                    tvConvertStatus.text =
+                        "Selesai MP3: ${outMp3.name} | $bitrateKbps kbps | ${sampleRate}Hz | $selectedTrack | SF2: ${File(sf2Path).name}"
+                    Toast.makeText(this, "Export MP3 320k berhasil: ${outMp3.name}", Toast.LENGTH_LONG).show()
+                } else {
+                    tvConvertStatus.text = "Gagal export MP3: ${outMp3.name}"
+                    Toast.makeText(this, "Gagal export MP3 320k", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun importMultipleSf2(uris: List<Uri>) {
@@ -452,9 +503,38 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applySoundFont(path: String?) {
-        if (path.isNullOrBlank()) return
-        if (File(path).exists()) {
-            // Hubungkan ke fungsi JNI di midi_engine.cpp jika tersedia
+        if (!engineReady) return
+        val resolvedPath = resolveSf2LocalPath(path) ?: return
+        val loaded = MidiNativeEngine.nativeLoadSoundFont(resolvedPath)
+        if (!loaded) {
+            Toast.makeText(this, "Gagal memuat SF2 ke engine", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun resolveSf2LocalPath(path: String?): String? {
+        if (!path.isNullOrBlank()) {
+            val f = File(path)
+            if (f.exists() && f.length() > 0L) return f.absolutePath
+        }
+        return copyDefaultSf2ToFilesDir()
+    }
+
+    private fun copyDefaultSf2ToFilesDir(): String? {
+        val outFile = File(filesDir, "default_soundfont.sf2")
+        if (outFile.exists() && outFile.length() > 0L) {
+            return outFile.absolutePath
+        }
+        return try {
+            val assetName = assets.list("")?.firstOrNull { it.endsWith(".sf2", ignoreCase = true) }
+                ?: return null
+            assets.open(assetName).use { input ->
+                FileOutputStream(outFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            outFile.absolutePath
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -467,6 +547,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         stopMidi()
+        ioExecutor.shutdownNow()
         super.onDestroy()
     }
 
