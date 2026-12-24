@@ -20,6 +20,16 @@
             </intent-filter>
         </activity>
 
+            <activity android:name=".SoundfontSettingsActivity" android:exported="false" />
+            <activity android:name=".TrackMixerActivity" android:exported="false" />
+            <activity
+            android:name=".PianoRollActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>
