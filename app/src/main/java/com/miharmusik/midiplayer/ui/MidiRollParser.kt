@@ -14,7 +14,7 @@ object MidiRollParser {
         val durationMs: Long = 0L
     )
 
-    fun parse(file: File, bpm: Double): ParsedRoll {
+    fun parse(file: File, bpm: Number): ParsedRoll {
         val approxMs = ((file.length().coerceAtLeast(0L)) / 16L).coerceAtMost(600_000L)
         return ParsedRoll(notes = emptyList(), durationMs = approxMs)
     }
