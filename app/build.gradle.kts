@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.example.korgmidiplayer"
+    namespace = "com.miharmusik.midiplayer"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.korgmidiplayer"
+        applicationId = "com.miharmusik.midiplayer"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
