@@ -224,6 +224,16 @@ class PianoRollActivity : Activity() {
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#1B314A"))
         })
+        if (rollView == null) {
+            val view = com.miharmusik.midiplayer.ui.PianoRollCanvasView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(220)
+                )
+            }
+            root.addView(view)
+            rollView = view
+        }
         root.addView(bottomRow)
 
         setContentView(root)
@@ -292,6 +302,7 @@ class PianoRollActivity : Activity() {
     private var nativeEngineReady = false
     private var openingMixer = false
     private var loadedMidiPath: String? = null
+    private var loadedMidiKey: String? = null
     private var loadedSf2Key: String? = null
 
     private fun copyUriToCacheFile(uri: android.net.Uri, fileName: String): String? {
@@ -334,6 +345,7 @@ class PianoRollActivity : Activity() {
             val midiKey = buildMidiKey(midiUri)
             val cacheName = "track_${Integer.toHexString(midiKey.hashCode())}.mid"
             val midiPath = copyUriToCacheFile(midiUri, cacheName) ?: return false
+            loadRollForMidiFile(midiKey, midiPath)
             if (!nativeEngineReady) {
                 nativeEngineReady = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeInit()
             }
@@ -351,6 +363,7 @@ class PianoRollActivity : Activity() {
             if (midiKey != loadedMidiKey || midiPath != loadedMidiPath) {
                 try {
                     com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeStop()
+                stopRollTicker(true)
                 } catch (_: Throwable) {
                 }
                 val ok = com.miharmusik.midiplayer.audio.MidiNativeEngine.nativeLoadMidi(midiPath)
@@ -361,6 +374,58 @@ class PianoRollActivity : Activity() {
             true
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    private var rollView: com.miharmusik.midiplayer.ui.PianoRollCanvasView? = null
+    private var rollLoadedKey: String? = null
+    private var rollDurationMs: Long = 0L
+    private var rollPositionMs: Long = 0L
+    private var rollLastTickMs: Long = 0L
+    private var rollPlaying: Boolean = false
+    private val rollHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val rollTicker = object : Runnable {
+        override fun run() {
+            if (!rollPlaying) return
+            val now = android.os.SystemClock.uptimeMillis()
+            val delta = (now - rollLastTickMs).coerceAtLeast(0L)
+            rollLastTickMs = now
+            rollPositionMs += delta
+            if (rollDurationMs > 0L && rollPositionMs >= rollDurationMs) {
+                rollPositionMs = rollDurationMs
+                rollPlaying = false
+                rollView?.setPlaybackPositionMs(rollPositionMs)
+                return
+            }
+            rollView?.setPlaybackPositionMs(rollPositionMs)
+            rollHandler.postDelayed(this, 33L)
+        }
+    }
+
+    private fun loadRollForMidiFile(key: String, pathStr: String) {
+        if (rollLoadedKey == key) return
+        val file = java.io.File(pathStr)
+        val parsed = com.miharmusik.midiplayer.ui.MidiRollParser.parse(file, bpm)
+        rollLoadedKey = key
+        rollDurationMs = parsed.durationMs
+        rollPositionMs = 0L
+        rollView?.setRollData(parsed.notes, parsed.durationMs)
+        rollView?.setPlaybackPositionMs(0L)
+    }
+
+    private fun startRollTicker() {
+        rollPlaying = true
+        rollLastTickMs = android.os.SystemClock.uptimeMillis()
+        rollHandler.removeCallbacks(rollTicker)
+        rollHandler.post(rollTicker)
+    }
+
+    private fun stopRollTicker(resetPos: Boolean = false) {
+        rollPlaying = false
+        rollHandler.removeCallbacks(rollTicker)
+        if (resetPos) {
+            rollPositionMs = 0L
+            rollView?.setPlaybackPositionMs(0L)
         }
     }
 
@@ -394,6 +459,7 @@ class PianoRollActivity : Activity() {
         try {
             if (nativeEngineReady) {
                 com.miharmusik.midiplayer.audio.MidiNativeEngine.nativePause()
+                stopRollTicker(false)
             }
         } catch (_: Throwable) {
         }
