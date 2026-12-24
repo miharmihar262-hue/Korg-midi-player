@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project("korgmidiplayer")
+project("miharmidiplayer")
 
 set(FLUIDSYNTH_DIR ${CMAKE_CURRENT_SOURCE_DIR}/fluidsynth)
 
@@ -19,18 +19,18 @@ target_compile_definitions(mp3lame PRIVATE
     HAVE_MEMCPY=1
 )
 
-add_library(korgmidiengine SHARED
+add_library(miharmidiengine SHARED
     midi_engine.cpp
 )
 
-target_include_directories(korgmidiengine PRIVATE
+target_include_directories(miharmidiengine PRIVATE
     ${FLUIDSYNTH_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/lame
 )
 
 find_library(log-lib log)
 
-target_link_libraries(korgmidiengine
+target_link_libraries(miharmidiengine
     fluidsynth
     mp3lame
     ${log-lib}
