@@ -1,11 +1,11 @@
-package com.example.korgmidiplayer.ui
+package com.miharmusik.midiplayer.ui
 
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.korgmidiplayer.audio.MidiNativeEngine
+import com.miharmusik.midiplayer.audio.MidiNativeEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,11 +17,11 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 
-enum class KorgVelocityCurve(val id: Int, val label: String) {
+enum class MiharVelocityCurve(val id: Int, val label: String) {
     LINEAR(0, "Linear"),
-    KORG_SOFT(1, "Korg Soft (1-2)"),
-    KORG_MEDIUM(2, "Korg Medium (4)"),
-    KORG_HARD(3, "Korg Hard (7-8)"),
+    MIHAR_SOFT(1, "Mihar Soft (1-2)"),
+    MIHAR_MEDIUM(2, "Mihar Medium (4)"),
+    MIHAR_HARD(3, "Mihar Hard (7-8)"),
     FIXED_110(4, "Fixed (110)")
 }
 
@@ -29,6 +29,7 @@ data class TrackState(
     val channel: Int,
     val volume: Int = 100,
     val pan: Int = 64,
+    val chorus: Int = 0,
     val program: Int = 0,
     val velocityLevel: Int = 0,
     val velocityScale: Int = 100,
@@ -44,7 +45,7 @@ data class PlayerUiState(
     val currentTick: Int = 0,
     val totalTicks: Int = 0,
     val bpm: Int = 120,
-    val selectedCurve: KorgVelocityCurve = KorgVelocityCurve.KORG_MEDIUM,
+    val selectedCurve: MiharVelocityCurve = MiharVelocityCurve.MIHAR_MEDIUM,
     val tracks: List<TrackState> = List(16) { TrackState(channel = it) },
     val isExporting: Boolean = false,
     val exportProgress: Int = 0,
@@ -61,7 +62,7 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         MidiNativeEngine.nativeInit()
-        MidiNativeEngine.nativeSetVelocityCurve(KorgVelocityCurve.KORG_MEDIUM.id)
+        MidiNativeEngine.nativeSetVelocityCurve(MiharVelocityCurve.MIHAR_MEDIUM.id)
         startPolling()
     }
 
@@ -214,7 +215,7 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
         MidiNativeEngine.nativeSetBpm(newBpm.toDouble())
     }
 
-    fun setVelocityCurve(curve: KorgVelocityCurve) {
+    fun setVelocityCurve(curve: MiharVelocityCurve) {
         MidiNativeEngine.nativeSetVelocityCurve(curve.id)
         _uiState.update { it.copy(selectedCurve = curve) }
     }
@@ -227,6 +228,12 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
     fun setPan(ch: Int, pan: Int) {
         MidiNativeEngine.nativeSetChannelPan(ch, pan)
         updateTrack(ch) { it.copy(pan = pan) }
+    }
+
+    fun setChorus(ch: Int, chorus: Int) {
+        val clamped = chorus.coerceIn(0, 127)
+        MidiNativeEngine.nativeSetChannelChorus(ch, clamped)
+        updateTrack(ch) { it.copy(chorus = clamped) }
     }
 
     fun toggleMute(ch: Int) {
@@ -250,7 +257,14 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
         MidiNativeEngine.nativeResetMixerLocks()
         _uiState.update { state ->
             state.copy(tracks = state.tracks.map {
-                it.copy(volume = 100, pan = 64, isMuted = false, isSolo = false, velocityScale = 100)
+                it.copy(
+                    volume = 100,
+                    pan = 64,
+                    chorus = 0,
+                    isMuted = false,
+                    isSolo = false,
+                    velocityScale = 100
+                )
             })
         }
     }
