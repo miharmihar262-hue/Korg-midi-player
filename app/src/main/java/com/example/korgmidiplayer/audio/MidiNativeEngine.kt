@@ -21,6 +21,8 @@ object MidiNativeEngine {
     external fun nativeSetChannelSolo(channel: Int, solo: Boolean)
     external fun nativeSetVelocityCurve(curveId: Int)
     external fun nativeSetChannelVelScale(channel: Int, scalePercent: Int)
+    external fun nativeSetTranspose(semitones: Int)
+    external fun nativeGetTranspose(): Int
     external fun nativeResetMixerLocks()
     external fun nativeGetSnapshot(): IntArray
 
