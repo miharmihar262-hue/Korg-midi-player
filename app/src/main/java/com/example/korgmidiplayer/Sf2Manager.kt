@@ -1,4 +1,4 @@
-package com.example.korgmidiplayer
+package com.miharmusik.midiplayer
 
 import android.content.Context
 import android.content.SharedPreferences
