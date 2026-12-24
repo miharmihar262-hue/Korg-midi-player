@@ -155,6 +155,7 @@ class PianoRollActivity : Activity() {
         }
         toolRow.addView(transBtn, lpWeight())
         toolRow.addView(toolBtn("MIXER") {
+            openingMixer = true
             startActivity(Intent(this, TrackMixerActivity::class.java))
         }, lpWeight())
         toolRow.addView(toolBtn("SET") {
@@ -289,6 +290,7 @@ class PianoRollActivity : Activity() {
 
     
     private var nativeEngineReady = false
+    private var openingMixer = false
     private var loadedMidiPath: String? = null
     private var loadedSf2Key: String? = null
 
@@ -407,8 +409,17 @@ class PianoRollActivity : Activity() {
         releaseMediaPlayerOnly()
     }
 
+    override fun onResume() {
+        super.onResume()
+        openingMixer = false
+    }
+
     override fun onDestroy() {
-        releaseMidiPlayer()
+        if (openingMixer) {
+            releaseMediaPlayerOnly()
+        } else {
+            releaseMidiPlayer()
+        }
         super.onDestroy()
     }
 
