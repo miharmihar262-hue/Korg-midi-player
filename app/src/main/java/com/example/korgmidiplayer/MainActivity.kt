@@ -63,12 +63,13 @@ class MainActivity : ComponentActivity() {
         )
         btnSaveSf2.compoundDrawablePadding = 12
 
-        spinnerAdapter = ArrayAdapter(
+        val initialItems = mutableListOf<String>()
+        spinnerAdapter = ArrayAdapter<String>(
             this,
             android.R.layout.simple_spinner_item,
-            mutableListOf()
-        ).also {
-            it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            initialItems
+        ).also { adapter ->
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         spinnerSf2.adapter = spinnerAdapter
 
