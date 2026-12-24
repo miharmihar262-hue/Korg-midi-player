@@ -1,4 +1,4 @@
-package com.example.korgmidiplayer.ui
+package com.miharmusik.midiplayer.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -120,7 +121,7 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
             Button(
                 onClick = {
                     val base = state.midiName.substringBeforeLast(".").ifBlank { "output" }
-                    mp3Saver.launch("${base}_korg.mp3")
+                    mp3Saver.launch("${base}_mihar.mp3")
                 },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8E24AA))
@@ -209,7 +210,7 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                 }
 
                 Spacer(Modifier.height(4.dp))
-                Text("Korg Velocity Curve:", color = Color(0xFFB0BEC5), fontSize = 11.sp)
+                Text("Mihar Velocity Curve:", color = Color(0xFFB0BEC5), fontSize = 11.sp)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(KorgVelocityCurve.entries) { curve ->
                         FilterChip(
@@ -235,6 +236,7 @@ fun MidiMixerScreen(viewModel: MidiPlayerViewModel) {
                     track = track,
                     onVolumeChange = { viewModel.setVolume(track.channel, it) },
                     onPanChange = { viewModel.setPan(track.channel, it) },
+                    onChorusChange = { viewModel.setChorus(track.channel, it) },
                     onToggleMute = { viewModel.toggleMute(track.channel) },
                     onToggleSolo = { viewModel.toggleSolo(track.channel) },
                     onVelScaleChange = { viewModel.setVelScale(track.channel, it) }
@@ -256,6 +258,7 @@ fun TrackMixerStrip(
     track: TrackState,
     onVolumeChange: (Int) -> Unit,
     onPanChange: (Int) -> Unit,
+    onChorusChange: (Int) -> Unit,
     onToggleMute: () -> Unit,
     onToggleSolo: () -> Unit,
     onVelScaleChange: (Int) -> Unit
@@ -324,6 +327,15 @@ fun TrackMixerStrip(
         }
 
         Text("Vol: ${track.volume}", color = Color(0xFF81D4FA), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+
+        // Chorus CC #93 (ringkas di bawah Vol, tanpa merombak layout utama)
+        Text("Chr: ${track.chorus}", color = Color(0xFFCE93D8), fontSize = 10.sp)
+        Slider(
+            value = track.chorus.toFloat(),
+            onValueChange = { onChorusChange(it.roundToInt()) },
+            valueRange = 0f..127f,
+            modifier = Modifier.height(22.dp)
+        )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(
