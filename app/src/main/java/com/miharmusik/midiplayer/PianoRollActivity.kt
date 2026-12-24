@@ -9,7 +9,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -22,6 +25,8 @@ class PianoRollActivity : Activity() {
     private var bpm = 142
     private var volume = 85
     private var transpose = 2
+    private var titleView: TextView? = null
+    private val REQ_PICK_MIDI = 1001
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +71,7 @@ class PianoRollActivity : Activity() {
         // Track Info & Chips
         root.addView(TextView(this).apply {
             text = "CATATAN DUSTA - Gm kmp.mid"
+            titleView = this
             setTextColor(Color.WHITE)
             textSize = 15f
             setTypeface(typeface, Typeface.BOLD)
@@ -125,7 +131,13 @@ class PianoRollActivity : Activity() {
         toolRow.addView(toolBtn("+ SF2") {
             startActivity(Intent(this, SoundfontSettingsActivity::class.java))
         }, lpWeight())
-        toolRow.addView(toolBtn("MIDI") {}, lpWeight())
+        toolRow.addView(toolBtn("MIDI") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(intent, REQ_PICK_MIDI)
+        }, lpWeight())
         toolRow.addView(toolBtn("A-B") {}, lpWeight())
         val transBtn = toolBtn("T: +$transpose") { btn ->
             transpose = if (transpose >= 12) -12 else transpose + 1
@@ -289,6 +301,32 @@ class PianoRollActivity : Activity() {
                 val left = (i + 0.68f) * kw
                 canvas.drawRect(left, kbTop, left + kw * 0.58f, kbTop + (h - kbTop) * 0.6f, blackKeyPaint)
             }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PICK_MIDI && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            val name = queryDisplayName(uri) ?: (uri.lastPathSegment ?: "MIDI")
+            titleView?.text = name
+            Toast.makeText(this, "MIDI dipilih: $name", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 }
