@@ -1,278 +1,160 @@
 package com.miharmusik.midiplayer
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import com.miharmusik.midiplayer.audio.MidiNativeEngine
-import java.util.concurrent.Executors
 
 class TrackMixerActivity : Activity() {
+    private data class ChannelSpec(val ch: String, val name: String, val preset: String, val pan: String, val vol: Int)
 
-    private data class RowUi(
-        val ch: Int,
-        val titleTv: TextView,
-        val seek: SeekBar,
-        val pBtn: Button,
-        val mBtn: Button,
-        val sBtn: Button,
-        var vol: Int = 100,
-        var pan: Int = 64,
-        var mute: Boolean = false,
-        var solo: Boolean = false,
-        var prg: Int = 0
+    private val channels = listOf(
+        ChannelSpec("CH 01", "Piano", "Acoustic Grand Piano", "L30", 85),
+        ChannelSpec("CH 02", "Bass", "Fingered Bass", "C", 70),
+        ChannelSpec("CH 03", "Guitar", "Overdriven Guitar", "R45", 95),
+        ChannelSpec("CH 04", "Strings", "String Ensemble", "R45", 95),
+        ChannelSpec("CH 05", "Brass", "Trumpet Section", "L10", 0),
+        ChannelSpec("CH 06", "Synth", "Square Lead", "C", 60),
+        ChannelSpec("CH 07", "Organ", "Rock Organ", "C", 80),
+        ChannelSpec("CH 08", "Pad", "Warm Pad", "C", 80),
+        ChannelSpec("CH 09", "Perc", "Tubular Bells", "R20", 60),
+        ChannelSpec("CH 10", "Drums", "Standard Drum Kit", "C", 80),
+        ChannelSpec("CH 11", "Flute", "Pan Flute", "C", 80)
     )
-
-    private val io = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
-    private val rows = mutableListOf<RowUi>()
-    private var panMode = false
-    private var fileVol = 127
-
-    private lateinit var modeBtn: Button
-    private lateinit var fileVolSeek: SeekBar
-
-    private val poll = object : Runnable {
-        override fun run() {
-            io.execute {
-                val snap = try { MidiNativeEngine.nativeGetSnapshot() } catch (_: Throwable) { null }
-                if (snap != null && snap.size >= 4 + 16 * 4) {
-                    main.post { applySnap(snap) }
-                }
-            }
-            main.postDelayed(this, 300L)
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val root = LinearLayout(this).apply {
+        val outer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#07090D"))
-            setPadding(0, dp(24), 0, 0)
+            setBackgroundColor(Color.parseColor("#081422"))
+            setPadding(dp(10), dp(18), dp(10), dp(10))
         }
 
-        val songTitle = TextView(this).apply {
-            text = intent.getStringExtra("midi_name") ?: "Mihar MIDI Track Mixer"
-            setTextColor(Color.parseColor("#4DA3FF"))
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setPadding(0, dp(6), 0, dp(8))
-        }
-        root.addView(songTitle)
+        outer.addView(TextView(this).apply {
+            text = "←  TRACK MIXER (16 CHANNELS)"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setOnClickListener { finish() }
+        })
+        outer.addView(TextView(this).apply {
+            text = "CATATAN DUSTA - Gm kmp.mid"
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 12f
+            setPadding(dp(24), dp(2), 0, dp(8))
+        })
 
-        val header = LinearLayout(this).apply {
+        // Master Vol
+        val masterBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor("#11151C"))
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#112336"))
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }
-        header.addView(tv("Ch.", 13f, Color.LTGRAY).apply { layoutParams = LinearLayout.LayoutParams(dp(36), -2) })
-        header.addView(tv("Instrument", 13f, Color.LTGRAY).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-        header.addView(tv("Mute  Solo", 13f, Color.LTGRAY).apply { setPadding(0, 0, dp(6), 0) })
-        root.addView(header)
+        masterBox.addView(TextView(this).apply { text = "MASTER VOL"; setTextColor(Color.WHITE); setTypeface(typeface, Typeface.BOLD) })
+        masterBox.addView(SeekBar(this).apply {
+            max = 100
+            progress = 92
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8); rightMargin = dp(8) }
+        })
+        masterBox.addView(TextView(this).apply { text = "92%  M  S"; setTextColor(Color.parseColor("#38BDF8")); setTypeface(typeface, Typeface.BOLD) })
+        outer.addView(masterBox)
 
-        val scroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        for (ch in 0 until 16) list.addView(buildRow(ch))
-        scroll.addView(list)
-        root.addView(scroll)
-
-        val fileBar = LinearLayout(this).apply {
+        // Status chips
+        val chips = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#12161E"))
-            setPadding(dp(10), dp(6), dp(10), dp(6))
+            setPadding(0, dp(6), 0, dp(6))
         }
-        fileBar.addView(tv("File Vol.", 13f, Color.parseColor("#F5C451")).apply { setPadding(0, 0, dp(8), 0) })
-        fileVolSeek = SeekBar(this).apply {
-            max = 127
-            progress = fileVol
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#F5C000"))
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    if (!fromUser) return
-                    fileVol = p
-                    io.execute {
-                        for (c in 0 until 16) {
-                            try { MidiNativeEngine.nativeSetChannelVolume(c, p) } catch (_: Throwable) {}
-                        }
-                    }
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
+        for (tag in listOf("SF2: FluidSynth", "POLY: 64/128", "CPU: 4%", "RESET ALL", "MUTED: 0 | SOLO: 0")) {
+            chips.addView(TextView(this).apply {
+                text = tag
+                setTextColor(Color.parseColor("#CBD5E1"))
+                textSize = 10f
+                setBackgroundColor(Color.parseColor("#152A40"))
+                setPadding(dp(6), dp(4), dp(6), dp(4))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(4) }
             })
         }
-        fileBar.addView(fileVolSeek)
-        root.addView(fileBar)
+        outer.addView(chips)
 
-        val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor("#181C24"))
-            setPadding(dp(6), dp(6), dp(6), dp(10))
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
         }
-        modeBtn = Button(this).apply {
-            text = "VOLUME\nPAN"
-            textSize = 11f
-            setTextColor(Color.parseColor("#FF8A3D"))
-            setBackgroundColor(Color.parseColor("#222732"))
-            layoutParams = LinearLayout.LayoutParams(dp(84), dp(54))
-            setOnClickListener {
-                panMode = !panMode
-                modeBtn.setTextColor(if (panMode) Color.parseColor("#58A6FF") else Color.parseColor("#FF8A3D"))
-                rows.forEach { r -> r.seek.progress = if (panMode) r.pan else r.vol }
-            }
-        }
-        val modeInfo = Button(this).apply {
-            text = "VOL.MODE\nDYNAMIC"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#222732"))
-            layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply { leftMargin = dp(4) }
-        }
-        val muteInfo = Button(this).apply {
-            text = "MUTE MODE\nhidden and muted"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#222732"))
-            layoutParams = LinearLayout.LayoutParams(0, dp(54), 1.4f).apply { leftMargin = dp(4) }
-        }
-        val backBtn = Button(this).apply {
-            text = "⋮"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#222732"))
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(54)).apply { leftMargin = dp(4) }
-            setOnClickListener { finish() }
-        }
-        bottom.addView(modeBtn)
-        bottom.addView(modeInfo)
-        bottom.addView(muteInfo)
-        bottom.addView(backBtn)
-        root.addView(bottom)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        setContentView(root)
-        main.post(poll)
-    }
-
-    private fun buildRow(ch: Int): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0A0D12"))
-                setStroke(dp(1), Color.parseColor("#1D232E"))
-            }
-        }
-        val chTv = tv("${ch + 1}", 15f, Color.WHITE).apply { layoutParams = LinearLayout.LayoutParams(dp(28), -2) }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(8) }
-        }
-        val titleTv = tv("Program #0", 13f, Color.WHITE)
-        val seek = SeekBar(this).apply {
-            max = 127
-            progress = 100
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#F5C000"))
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-        }
-        col.addView(titleTv)
-        col.addView(seek)
-
-        val pBtn = sqBtn("P", Color.parseColor("#3B3F48"))
-        val mBtn = sqBtn("M", Color.parseColor("#4D1919"))
-        val sBtn = sqBtn("S", Color.parseColor("#13421C"))
-        val ui = RowUi(ch, titleTv, seek, pBtn, mBtn, sBtn)
-        rows.add(ui)
-
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                if (!fromUser) return
-                io.execute {
-                    try {
-                        if (panMode) {
-                            ui.pan = p
-                            MidiNativeEngine.nativeSetChannelPan(ch, p)
-                        } else {
-                            ui.vol = p
-                            MidiNativeEngine.nativeSetChannelVolume(ch, p)
-                        }
-                    } catch (_: Throwable) {}
+        for (c in channels) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(Color.parseColor("#0F2032"))
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
                 }
             }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-        pBtn.setOnClickListener {
-            panMode = true
-            modeBtn.setTextColor(Color.parseColor("#58A6FF"))
-            seek.progress = ui.pan
+            row.addView(TextView(this).apply {
+                text = "${c.ch}\nM   S"
+                setTextColor(Color.parseColor("#38BDF8"))
+                textSize = 11f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            row.addView(TextView(this).apply {
+                text = "${c.name}\n${c.preset}"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f).apply { leftMargin = dp(8) }
+            })
+            row.addView(TextView(this).apply {
+                text = "PAN ${c.pan}"
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 10f
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.7f)
+            })
+            row.addView(SeekBar(this).apply {
+                max = 100
+                progress = c.vol
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            row.addView(TextView(this).apply {
+                text = "${c.vol}%"
+                setTextColor(Color.parseColor("#38BDF8"))
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+            })
+            list.addView(row)
         }
-        mBtn.setOnClickListener {
-            ui.mute = !ui.mute
-            mBtn.setBackgroundColor(if (ui.mute) Color.parseColor("#C62828") else Color.parseColor("#4D1919"))
-            io.execute { try { MidiNativeEngine.nativeSetChannelMute(ch, ui.mute) } catch (_: Throwable) {} }
-        }
-        sBtn.setOnClickListener {
-            ui.solo = !ui.solo
-            sBtn.setBackgroundColor(if (ui.solo) Color.parseColor("#2E7D32") else Color.parseColor("#13421C"))
-            io.execute { try { MidiNativeEngine.nativeSetChannelSolo(ch, ui.solo) } catch (_: Throwable) {} }
-        }
-        row.addView(chTv)
-        row.addView(col)
-        row.addView(pBtn)
-        row.addView(mBtn)
-        row.addView(sBtn)
-        return row
-    }
+        scroll.addView(list)
+        outer.addView(scroll)
 
-    private fun applySnap(snap: IntArray) {
-        rows.forEach { ui ->
-            val base = 4 + ui.ch * 4
-            if (base + 3 < snap.size) {
-                ui.vol = snap[base].coerceIn(0, 127)
-                ui.pan = snap[base + 1].coerceIn(0, 127)
-                ui.mute = snap[base + 2] != 0
-                ui.prg = snap[base + 3].coerceAtLeast(0)
-                ui.titleTv.text = if (ui.ch == 9) "Drums (#${ui.prg})" else "Program #${ui.prg}"
-                ui.seek.progress = if (panMode) ui.pan else ui.vol
-                ui.mBtn.setBackgroundColor(if (ui.mute) Color.parseColor("#C62828") else Color.parseColor("#4D1919"))
-            }
+        // Bottom bar
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
         }
-    }
+        bottom.addView(Button(this).apply {
+            text = "← PIANO ROLL"
+            textSize = 10f
+            setOnClickListener { startActivity(Intent(this@TrackMixerActivity, PianoRollActivity::class.java)) }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottom.addView(Button(this).apply { text = "EXPORT MP3"; textSize = 10f }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottom.addView(Button(this).apply { text = "FX / REVERB"; textSize = 10f }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bottom.addView(Button(this).apply {
+            text = "LOAD SF2"
+            textSize = 10f
+            setOnClickListener { startActivity(Intent(this@TrackMixerActivity, SoundfontSettingsActivity::class.java)) }
+        }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        outer.addView(bottom)
 
-    private fun tv(text: String, size: Float, color: Int) = TextView(this).apply {
-        this.text = text
-        textSize = size
-        setTextColor(color)
-        setTypeface(typeface, Typeface.BOLD)
-    }
-
-    private fun sqBtn(label: String, bg: Int) = Button(this).apply {
-        text = label
-        textSize = 13f
-        setTextColor(Color.WHITE)
-        setBackgroundColor(bg)
-        layoutParams = LinearLayout.LayoutParams(dp(42), dp(46)).apply { leftMargin = dp(3) }
-        setPadding(0, 0, 0, 0)
+        setContentView(outer)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-    override fun onDestroy() {
-        main.removeCallbacks(poll)
-        super.onDestroy()
-    }
 }
