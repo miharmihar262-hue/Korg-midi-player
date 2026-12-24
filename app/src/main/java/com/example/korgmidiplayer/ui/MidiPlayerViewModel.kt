@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
 
 enum class KorgVelocityCurve(val id: Int, val label: String) {
     LINEAR(0, "Linear"),
@@ -37,6 +38,7 @@ data class TrackState(
 
 data class PlayerUiState(
     val sf2Name: String = "Pilih SoundFont (.sf2/.sf3)",
+    val loadedSoundFonts: List<String> = emptyList(),
     val midiName: String = "Pilih File MIDI (.mid)",
     val isPlaying: Boolean = false,
     val currentTick: Int = 0,
@@ -55,6 +57,7 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     private var activeSf2File: File? = null
     private var activeMidiFile: File? = null
+    private val loadedSf2Files = mutableMapOf<String, File>()
 
     init {
         MidiNativeEngine.nativeInit()
@@ -94,30 +97,94 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
 
     fun loadSoundFont(uri: Uri) {
         viewModelScope.launch {
-            _uiState.update { it.copy(statusMessage = "Menyalin & memuat SoundFont...") }
-            val (name, destFile) = copyUriToInternal(uri, "active_soundfont")
-            if (destFile == null) {
-                _uiState.update { it.copy(statusMessage = "Gagal menyalin SF2 (cek sisa memori HP).") }
-                return@launch
+            loadedSf2Files.values.forEach { it.delete() }
+            loadedSf2Files.clear()
+            _uiState.update { it.copy(loadedSoundFonts = emptyList()) }
+            loadSingleSoundFontInternal(uri, replaceExisting = true)
+        }
+    }
+
+    fun addSoundFonts(uris: List<Uri>) {
+        viewModelScope.launch {
+            for (uri in uris) {
+                loadSingleSoundFontInternal(uri, replaceExisting = false)
             }
-            val sizeMb = destFile.length() / (1024 * 1024)
-            _uiState.update { it.copy(statusMessage = "Memuat $name ($sizeMb MB)...") }
+        }
+    }
+
+    fun removeSoundFont(item: String) {
+        viewModelScope.launch {
+            val removed = loadedSf2Files.remove(item)
+            removed?.delete()
+
+            val remainingKeys = loadedSf2Files.keys.toList()
+            val remainingFiles = loadedSf2Files.values.toList()
+
             val ok = withContext(Dispatchers.IO) {
-                MidiNativeEngine.nativeLoadSoundFont(destFile.absolutePath)
+                MidiNativeEngine.nativeStop()
+                var allLoaded = true
+                for (file in remainingFiles) {
+                    if (!MidiNativeEngine.nativeLoadSoundFont(file.absolutePath)) {
+                        allLoaded = false
+                    }
+                }
+                allLoaded
             }
-            if (ok) activeSf2File = destFile
-            _uiState.update {
-                it.copy(
-                    sf2Name = if (ok) name else it.sf2Name,
-                    statusMessage = if (ok) "SoundFont siap: $name ($sizeMb MB)" else "Gagal memuat $name ($sizeMb MB)"
+
+            activeSf2File = remainingFiles.lastOrNull()
+            _uiState.update { state ->
+                state.copy(
+                    loadedSoundFonts = remainingKeys,
+                    sf2Name = remainingKeys.lastOrNull()?.substringAfterLast("/") ?: "Pilih SoundFont (.sf2/.sf3)",
+                    statusMessage = when {
+                        remainingKeys.isEmpty() -> "Semua SoundFont dihapus."
+                        ok -> "SF2 diperbarui (${remainingKeys.size} aktif)."
+                        else -> "Sebagian SF2 gagal dimuat ulang."
+                    }
                 )
             }
         }
     }
 
+    private suspend fun loadSingleSoundFontInternal(uri: Uri, replaceExisting: Boolean) {
+        _uiState.update { it.copy(statusMessage = "Menyalin & memuat SoundFont...") }
+        val uniqueId = UUID.randomUUID().toString().take(8)
+        val prefix = if (replaceExisting) "sf2_main_$uniqueId" else "sf2_stack_$uniqueId"
+        val (name, destFile) = copyUriToInternal(uri, prefix, deleteSamePrefix = replaceExisting)
+        if (destFile == null) {
+            _uiState.update { it.copy(statusMessage = "Gagal menyalin SF2 (cek sisa memori HP).") }
+            return
+        }
+        val sizeMb = destFile.length() / (1024 * 1024)
+        _uiState.update { it.copy(statusMessage = "Memuat $name ($sizeMb MB)...") }
+        val ok = withContext(Dispatchers.IO) {
+            MidiNativeEngine.nativeLoadSoundFont(destFile.absolutePath)
+        }
+        if (!ok) {
+            destFile.delete()
+            _uiState.update {
+                it.copy(statusMessage = "Gagal memuat $name ($sizeMb MB)")
+            }
+            return
+        }
+
+        val chipKey = "$uniqueId/$name"
+        loadedSf2Files[chipKey] = destFile
+        activeSf2File = destFile
+
+        val keys = loadedSf2Files.keys.toList()
+        _uiState.update {
+            it.copy(
+                sf2Name = if (keys.size > 1) "$name (+${keys.size - 1})" else name,
+                loadedSoundFonts = keys,
+                statusMessage = "SoundFont siap: $name ($sizeMb MB) • Total ${keys.size} SF2"
+            )
+        }
+    }
+
     fun loadMidiFile(uri: Uri) {
         viewModelScope.launch {
-            val (name, destFile) = copyUriToInternal(uri, "active_song")
+            val (name, destFile) = copyUriToInternal(uri, "active_song", deleteSamePrefix = true)
             val ok = withContext(Dispatchers.IO) {
                 destFile != null && MidiNativeEngine.nativeLoadMidi(destFile.absolutePath)
             }
@@ -251,29 +318,33 @@ class MidiPlayerViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    private suspend fun copyUriToInternal(uri: Uri, prefix: String): Pair<String, File?> =
-        withContext(Dispatchers.IO) {
-            val ctx = getApplication<Application>()
-            var displayName = "$prefix.bin"
-            ctx.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0 && cursor.moveToFirst()) {
-                    displayName = cursor.getString(idx)
-                }
+    private suspend fun copyUriToInternal(
+        uri: Uri,
+        prefix: String,
+        deleteSamePrefix: Boolean = true
+    ): Pair<String, File?> = withContext(Dispatchers.IO) {
+        val ctx = getApplication<Application>()
+        var displayName = "$prefix.bin"
+        ctx.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                displayName = cursor.getString(idx)
             }
-            // Hapus file cache lama dengan awalan sama supaya penyimpanan internal tidak menumpuk
+        }
+        if (deleteSamePrefix) {
             ctx.filesDir.listFiles()?.forEach { f ->
                 if (f.name.startsWith(prefix)) f.delete()
             }
-            val ext = displayName.substringAfterLast('.', "bin")
-            val destFile = File(ctx.filesDir, "$prefix.$ext")
-            try {
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(destFile).use { output -> input.copyTo(output) }
-                }
-                displayName to destFile
-            } catch (e: Exception) {
-                displayName to null
-            }
         }
+        val ext = displayName.substringAfterLast('.', "bin")
+        val destFile = File(ctx.filesDir, "$prefix.$ext")
+        try {
+            ctx.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { output -> input.copyTo(output) }
+            }
+            displayName to destFile
+        } catch (e: Exception) {
+            displayName to null
+        }
+    }
 }
